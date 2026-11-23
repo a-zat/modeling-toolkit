@@ -132,6 +132,25 @@ public sealed class GltfWriterTests : IDisposable
     }
 
     [Fact]
+    public void A_component_stretched_along_one_axis_stays_stretched()
+    {
+        var document = new Document();
+        var part = new Block("Shelf") { Entities = { new MeshEntity(
+            [new(0, 0, 0), new(100, 0, 0), new(0, 100, 0), new(0, 0, 100)], [new(0, 1, 2), new(0, 1, 3)]) } };
+        document.Blocks.Add(part);
+        document.Root.Entities.Add(new BlockReference(part,
+            Transform.Translation(500, 0, 0) * new Transform(3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)) { Name = "Shelf" });
+        document.Root.Entities.Add(new BlockReference(part, Transform.Identity) { Name = "Other" });
+
+        Document copy = RoundTrip(document);
+
+        BoundingBox box = copy.Root.Entities.Single(entity => entity.Name == "Shelf").GetBoundingBox();
+        Assert.Equal(500, box.Min.X, precision: 3);
+        Assert.Equal(800, box.Max.X, precision: 3);
+        Assert.Equal(100, box.Max.Y, precision: 3);
+    }
+
+    [Fact]
     public void What_glTF_cannot_hold_is_reported()
     {
         var document = new Document();

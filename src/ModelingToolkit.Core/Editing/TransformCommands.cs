@@ -11,16 +11,20 @@ public static class TransformCommands
     /// <summary>
     /// Transforms an entity in the coordinates of its block, or adds a copy of it so transformed: a reference takes the
     /// transform before its own; a B-rep shape is placed again, its faces keeping their materials; a mesh has its
-    /// vertices and normals transformed. The transform must be a rotation, a translation and a scaling the same in every
-    /// direction.
+    /// vertices and normals transformed. A reference and a mesh can be stretched, scaled more along some directions
+    /// than others; a shape is only turned, moved and scaled the same in every direction.
     /// </summary>
-    /// <exception cref="ArgumentException">The entity is in no block.</exception>
+    /// <exception cref="ArgumentException">The entity is in no block, or is a shape the transform stretches.</exception>
     public static IEditCommand Of(string name, Entity entity, Transform transform, bool copy = false)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(transform);
         Block block = entity.Owner ?? throw new ArgumentException("The entity is in no block.", nameof(entity));
+        if (entity is BrepEntity && !IsSimilarity(transform))
+        {
+            throw new ArgumentException("A shape can only be scaled the same in every direction.", nameof(transform));
+        }
         if (!copy && entity is BlockReference moved)
         {
             return new SetTransformCommand(name, moved, transform * moved.Transform);
@@ -78,10 +82,26 @@ public static class TransformCommands
         return brep.Kernel.Place(scaled, transform * Transform.Scaling(Point3d.Origin, 1 / factor));
     }
 
+    // A normal stays square to its surface: turned by the inverse of the transform, transposed, which for a turn and
+    // a scaling the same in every direction is the transform itself.
     private static Vector3 Turned(Vector3 normal, Transform transform)
     {
-        Vector3d turned = transform.ApplyVector(new Vector3d(normal.X, normal.Y, normal.Z));
+        Transform inverse = transform.Inverse();
+        var turned = new Vector3d(
+            inverse.M00 * normal.X + inverse.M10 * normal.Y + inverse.M20 * normal.Z,
+            inverse.M01 * normal.X + inverse.M11 * normal.Y + inverse.M21 * normal.Z,
+            inverse.M02 * normal.X + inverse.M12 * normal.Y + inverse.M22 * normal.Z);
         return Vector3.Normalize(new Vector3((float)turned.X, (float)turned.Y, (float)turned.Z));
+    }
+
+    // Whether a transform turns, moves and scales the same in every direction: its axes square and of one length.
+    private static bool IsSimilarity(Transform transform)
+    {
+        Vector3d x = transform.ApplyVector(Vector3d.UnitX), y = transform.ApplyVector(Vector3d.UnitY);
+        Vector3d z = transform.ApplyVector(Vector3d.UnitZ);
+        double scale = x.Length, tolerance = 1e-9 * Math.Max(1, scale * scale);
+        return Math.Abs(y.Length - scale) < 1e-9 * Math.Max(1, scale) && Math.Abs(z.Length - scale) < 1e-9 * Math.Max(1, scale) &&
+            Math.Abs(x.Dot(y)) < tolerance && Math.Abs(y.Dot(z)) < tolerance && Math.Abs(z.Dot(x)) < tolerance;
     }
 }
 

@@ -1,24 +1,28 @@
 using System.Globalization;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Kernel;
+using ModelingToolkit.Core.Model;
 
 namespace ModelingToolkit.Core.Editing.Tools;
 
 /// <summary>
-/// Scales an entity of the block being edited, the one selected or else the one clicked, the same in every direction:
-/// a click sets the point that stays, a second a point of reference, and a third where that point goes, the factor
-/// being the ratio of their distances along the line from the point that stays. A factor can be typed ("2", "0.5"), or
-/// a length with its unit ("500mm") for the new distance of the reference. With Option (Alt) held, a copy is scaled.
+/// Scales an entity of the block being edited, the one selected or else the one clicked, by a point of its box, turned
+/// with it: a corner scales it the same in every direction, the middle of a face along the axis across the face, the
+/// middle of an edge along the two axes across the edge; the point opposite stays. A click takes the point, a second one
+/// puts it where it goes. A factor can be typed ("2", "0.5"), or a length with its unit ("500mm") for the new size of
+/// the box along the axis scaled, or between the point taken and the one that stays. With Option (Alt) held, a copy is
+/// scaled. A B-rep shape is scaled the same in every direction only.
 /// </summary>
 public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
 {
-    private const string BaseHint = "Click the point that stays";
-    private const string ReferenceHint = "Click a point of reference, or type the factor";
-    private const string FactorHint = "Click where the point goes or type the factor or a length · ⌥ copies";
+    private const string GripHint = "Click a corner of the box to scale it all, the middle of a face or an edge to stretch it";
+    private const string FactorHint = "Click where the point goes, or type the factor or a size · ⌥ copies";
 
-    private Point3d? _base;
-    private Point3d? _reference;
-    private double _factor = 1;
+    // The point taken, in the coordinates of the box: the axes it scales and the point that stays.
+    private (Point3d Grip, Point3d Stays, bool[] Scaled)? _taken;
+    private Transform _frame = Transform.Identity; // of the box, in the block being edited
+    private BoundingBox _box = BoundingBox.Empty;
+    private Vector3d _factors = new(1, 1, 1);
 
     public override string Name => "Scale";
 
@@ -37,33 +41,31 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
         {
             return;
         }
-        if (_base is null)
+        if (_taken is null)
         {
-            if (TakeTarget(input.Pick))
+            if (!TakeTarget(input.Pick))
             {
-                _base = point.Point;
-                Hint = ReferenceHint;
-                Show();
+                return;
             }
+            (_frame, _box) = BoxOf(Target!);
+            if (_box.IsEmpty || Taken(_frame.Inverse().Apply(point.Point)) is not { } taken)
+            {
+                Host.Report("Click a corner of the box of the selection, or the middle of one of its faces or edges.");
+                Restart();
+                return;
+            }
+            _taken = taken;
+            _factors = new Vector3d(1, 1, 1);
+            Hint = FactorHint;
+            Show();
             return;
         }
-        if (_reference is null)
-        {
-            if (point.Point.DistanceTo(_base.Value) > 1e-6)
-            {
-                _reference = point.Point;
-                _factor = 1;
-                Hint = FactorHint;
-                Show();
-            }
-            return;
-        }
-        ScaleBy(_factor);
+        ScaleBy(_factors);
     }
 
     public override bool Key(ToolKey key, ToolModifiers modifiers)
     {
-        if (key == ToolKey.Escape && _base is not null)
+        if (key == ToolKey.Escape && _taken is not null)
         {
             Restart();
             return true;
@@ -71,11 +73,11 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
         return false;
     }
 
-    /// <summary>A factor typed, or a length with its unit for the new distance of the point of reference.</summary>
+    /// <summary>A factor typed, or a length with its unit for the new size along the axis scaled.</summary>
     public override bool TypeMeasurement(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (_base is not { } origin)
+        if (_taken is not { } taken)
         {
             return false;
         }
@@ -88,9 +90,9 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
                 return false;
             }
         }
-        else if (_reference is { } reference && Measurements.TryParseLength(value, out double length))
+        else if (Measurements.TryParseLength(value, out double length))
         {
-            factor = length / origin.DistanceTo(reference);
+            factor = length / taken.Grip.DistanceTo(taken.Stays);
         }
         else
         {
@@ -100,45 +102,117 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
         {
             return false;
         }
-        ScaleBy(factor);
+        ScaleBy(Along(taken, factor));
         return true;
     }
 
-    private void Track(ToolPick pick)
+    // The box of an entity, turned with it: that of the block of a reference, in the frame of the reference.
+    private static (Transform Frame, BoundingBox Box) BoxOf(Entity entity) => entity is BlockReference reference
+        ? (reference.Transform, reference.Block.GetBoundingBox())
+        : (Transform.Identity, entity.GetBoundingBox());
+
+    // What a point of the box takes: along each axis, an end of the box scales that axis, the other end staying; the
+    // middle leaves it. Null for a point that is no corner and no middle of a face or an edge.
+    private (Point3d Grip, Point3d Stays, bool[] Scaled)? Taken(Point3d local)
     {
-        Last = Infer(pick, _base);
-        if (_base is { } origin && _reference is { } reference && Last.Kind != InferenceKind.None)
+        double[] at = [local.X, local.Y, local.Z];
+        double[] min = [_box.Min.X, _box.Min.Y, _box.Min.Z];
+        double[] max = [_box.Max.X, _box.Max.Y, _box.Max.Z];
+        var stays = new double[3];
+        var scaled = new bool[3];
+        for (int axis = 0; axis < 3; axis++)
         {
-            Vector3d along = reference - origin;
-            _factor = (Last.Point - origin).Dot(along) / along.Dot(along);
+            double tolerance = Math.Max(1e-6, 1e-6 * (max[axis] - min[axis]));
+            if (max[axis] - min[axis] <= tolerance)
+            {
+                stays[axis] = at[axis]; // a flat box does not scale across
+            }
+            else if (Math.Abs(at[axis] - min[axis]) <= tolerance || Math.Abs(at[axis] - max[axis]) <= tolerance)
+            {
+                scaled[axis] = true;
+                stays[axis] = Math.Abs(at[axis] - min[axis]) <= tolerance ? max[axis] : min[axis];
+            }
+            else if (Math.Abs(at[axis] - (min[axis] + max[axis]) / 2) <= tolerance)
+            {
+                stays[axis] = at[axis];
+            }
+            else
+            {
+                return null;
+            }
         }
+        return scaled.Any(axis => axis) ? (local, new Point3d(stays[0], stays[1], stays[2]), scaled) : null;
     }
 
-    private void ScaleBy(double factor)
+    // The factors along the axes of the box for a point taken brought where the pointer is.
+    private void Track(ToolPick pick)
     {
-        if (_base is not { } origin)
+        Point3d? from = _taken is { } taken ? _frame.Apply(taken.Grip) : null;
+        Last = Infer(pick, from);
+        if (_taken is not { } current || Last.Kind == InferenceKind.None)
         {
             return;
         }
-        if (factor <= 1e-9 || !double.IsFinite(factor))
+        Point3d to = _frame.Inverse().Apply(Last.Point);
+        if (current.Scaled.All(axis => axis))
+        {
+            // A corner: the same in every direction, as far as the point goes along the diagonal.
+            Vector3d diagonal = current.Grip - current.Stays;
+            _factors = Along(current, (to - current.Stays).Dot(diagonal) / diagonal.Dot(diagonal));
+            return;
+        }
+        double Factor(int axis, double grip, double stays, double point) =>
+            current.Scaled[axis] ? (point - stays) / (grip - stays) : 1;
+        _factors = new Vector3d(
+            Factor(0, current.Grip.X, current.Stays.X, to.X),
+            Factor(1, current.Grip.Y, current.Stays.Y, to.Y),
+            Factor(2, current.Grip.Z, current.Stays.Z, to.Z));
+    }
+
+    // One factor along the axes the point taken scales.
+    private static Vector3d Along((Point3d Grip, Point3d Stays, bool[] Scaled) taken, double factor) => new(
+        taken.Scaled[0] ? factor : 1, taken.Scaled[1] ? factor : 1, taken.Scaled[2] ? factor : 1);
+
+    // The scaling in the block being edited: along the axes of the box, from the point that stays.
+    private Transform Scaling(Vector3d factors)
+    {
+        Point3d stays = _taken!.Value.Stays;
+        var local = new Transform(
+            factors.X, 0, 0, stays.X * (1 - factors.X),
+            0, factors.Y, 0, stays.Y * (1 - factors.Y),
+            0, 0, factors.Z, stays.Z * (1 - factors.Z));
+        return _frame * local * _frame.Inverse();
+    }
+
+    private void ScaleBy(Vector3d factors)
+    {
+        if (_taken is null)
+        {
+            return;
+        }
+        if (factors.X <= 1e-9 || factors.Y <= 1e-9 || factors.Z <= 1e-9 ||
+            !double.IsFinite(factors.X) || !double.IsFinite(factors.Y) || !double.IsFinite(factors.Z))
         {
             Host.Report("The factor of a scaling must be positive.");
             return;
         }
-        if (Math.Abs(factor - 1) < 1e-12 || Apply(Transform.Scaling(origin, factor)))
+        bool unchanged = Math.Abs(factors.X - 1) < 1e-12 && Math.Abs(factors.Y - 1) < 1e-12 && Math.Abs(factors.Z - 1) < 1e-12;
+        if (!unchanged)
         {
-            Restart();
+            Apply(Scaling(factors)); // a refusal is reported
         }
+        Restart();
     }
 
     protected override void Restart()
     {
-        _base = null;
-        _reference = null;
-        _factor = 1;
+        _taken = null;
+        _factors = new Vector3d(1, 1, 1);
+        _frame = Transform.Identity;
+        _box = BoundingBox.Empty;
         ReleaseTarget();
         MeasurementName = "Scale";
-        Hint = BaseHint;
+        Hint = GripHint;
         Measurement = null;
         Show();
     }
@@ -151,28 +225,42 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
         }
         Inference? point = Last is { Kind: not InferenceKind.None } last ? last : null;
         var lines = new List<PreviewLine>();
-        if (_base is { } origin && _reference is { } reference)
+        if (_taken is { } taken)
         {
-            Measurement = Math.Round(_factor, 3).ToString("0.###", CultureInfo.InvariantCulture);
-            lines.Add(new PreviewLine(origin, reference));
+            double[] shown = [.. new[] { _factors.X, _factors.Y, _factors.Z }
+                .Where((_, axis) => taken.Scaled[axis]).Distinct()];
+            Measurement = string.Join("; ", shown.Select(factor =>
+                Math.Round(factor, 3).ToString("0.###", CultureInfo.InvariantCulture)));
+            Transform scaling = _factors.X > 1e-9 && _factors.Y > 1e-9 && _factors.Z > 1e-9
+                ? Scaling(_factors)
+                : Transform.Identity;
+            lines.AddRange(Transformed(Edges(), scaling));
             if (point is not null)
             {
-                lines.Add(new PreviewLine(origin, point.Point, point.Direction is null ? InferenceKind.None : point.Kind));
-            }
-            if (_factor > 1e-9)
-            {
-                lines.AddRange(Transformed(Box, Transform.Scaling(origin, _factor)));
-            }
-        }
-        else if (_base is { } start)
-        {
-            Measurement = "1";
-            lines.AddRange(Box);
-            if (point is not null)
-            {
-                lines.Add(new PreviewLine(start, point.Point));
+                lines.Add(new PreviewLine(_frame.Apply(taken.Grip), point.Point,
+                    point.Direction is null ? InferenceKind.None : point.Kind));
             }
         }
         Host.ShowPreview(new ToolPreview(lines, point));
+    }
+
+    // The twelve edges of the box, turned with the entity.
+    private List<PreviewLine> Edges()
+    {
+        Point3d Corner(int i) => _frame.Apply(new Point3d(
+            (i & 1) == 0 ? _box.Min.X : _box.Max.X, (i & 2) == 0 ? _box.Min.Y : _box.Max.Y,
+            (i & 4) == 0 ? _box.Min.Z : _box.Max.Z));
+        var lines = new List<PreviewLine>();
+        for (int i = 0; i < 8; i++)
+        {
+            foreach (int bit in new[] { 1, 2, 4 })
+            {
+                if ((i & bit) == 0)
+                {
+                    lines.Add(new PreviewLine(Corner(i), Corner(i | bit)));
+                }
+            }
+        }
+        return lines;
     }
 }

@@ -317,6 +317,17 @@ public sealed class GltfReader : IDocumentReader
                     ? children.EnumerateArray().Where(child => child.TryGetInt32(out _)).Select(child => child.GetInt32())
                     : [];
 
+            // A node stretched, scaled more along some axes than others, which OpenCASCADE reads scaled the same in every
+            // direction: its reference takes the matrix of the node.
+            for (int index = 0; index < nodes.Length; index++)
+            {
+                if (Extra(nodes[index], "anchor") is null && Matrix(nodes[index]) is var matrix && IsStretch(matrix) &&
+                    ReferenceOf(index) is { } stretched)
+                {
+                    stretched.Transform = FromGltf(matrix);
+                }
+            }
+
             var anchors = new Dictionary<int, AnchorEntity>();
             int lost = 0;
             for (int index = 0; index < nodes.Length; index++)
@@ -405,7 +416,17 @@ public sealed class GltfReader : IDocumentReader
             element.TryGetProperty("extras", out JsonElement extras) && extras.ValueKind == JsonValueKind.Object &&
             extras.TryGetProperty(name, out JsonElement value) ? value : null;
 
-        // The matrix of a node, by columns, or its translation, rotation and scale; the identity for none.
+        // Whether the axes of a transform differ in length, or are not square.
+        static bool IsStretch(Transform t)
+        {
+            Vector3d x = t.ApplyVector(Vector3d.UnitX), y = t.ApplyVector(Vector3d.UnitY), z = t.ApplyVector(Vector3d.UnitZ);
+            double length = x.Length, tolerance = 1e-6 * Math.Max(length, 1e-9);
+            return Math.Abs(y.Length - length) > tolerance || Math.Abs(z.Length - length) > tolerance ||
+                Math.Abs(x.Dot(y)) > tolerance * length || Math.Abs(y.Dot(z)) > tolerance * length ||
+                Math.Abs(z.Dot(x)) > tolerance * length;
+        }
+
+        // The matrix of a node, by columns; the identity for none.
         static Transform Matrix(JsonElement node)
         {
             if (node.TryGetProperty("matrix", out JsonElement matrix) && matrix.ValueKind == JsonValueKind.Array &&
