@@ -74,6 +74,10 @@
                       ToolTip.ShowOnDisabled="True">
                 <PathIcon Data="{StaticResource Icon.ArrowRedo}" />
               </Button>
+              <Button Classes="tool" Command="{Binding DeleteCommand}" ToolTip.ShowOnDisabled="True"
+                      ToolTip.Tip="{OnPlatform Default='Delete (Del)', macOS='Delete (⌫)'}">
+                <PathIcon Data="{StaticResource Icon.Delete}" />
+              </Button>
             </StackPanel>
           </Border>
           <Border Classes="group">
