@@ -90,18 +90,18 @@ public sealed class SelectToolTests
         _host.Context.Enter(_left);
 
         _tool.Click(On(Face(_right)));
-        Assert.False(_host.Context.IsModel); // a single click outside does nothing
+        Assert.False(_host.Context.IsAtRoot); // a single click outside does nothing
         Assert.Null(_host.SelectedEntity);
 
         _tool.Click(On(Face(_right), clicks: 2));
-        Assert.True(_host.Context.IsModel);
+        Assert.True(_host.Context.IsAtRoot);
         Assert.Equal([_right], _host.SelectedEntity);
 
         _host.Context.Enter(_right);
         _tool.Click(new ToolInput(ToolPick.Nothing));
-        Assert.False(_host.Context.IsModel);
+        Assert.False(_host.Context.IsAtRoot);
         _tool.Click(new ToolInput(ToolPick.Nothing, ClickCount: 2));
-        Assert.True(_host.Context.IsModel);
+        Assert.True(_host.Context.IsAtRoot);
         Assert.Null(_host.SelectedEntity);
     }
 
@@ -113,9 +113,9 @@ public sealed class SelectToolTests
 
         Assert.True(_tool.Key(ToolKey.Escape, ToolModifiers.None));
         Assert.Empty(_host.Elements.Elements);
-        Assert.False(_host.Context.IsModel);
+        Assert.False(_host.Context.IsAtRoot);
         Assert.True(_tool.Key(ToolKey.Escape, ToolModifiers.None));
-        Assert.True(_host.Context.IsModel);
+        Assert.True(_host.Context.IsAtRoot);
         Assert.False(_tool.Key(ToolKey.Escape, ToolModifiers.None));
         Assert.False(_tool.Key(ToolKey.Enter, ToolModifiers.None));
     }

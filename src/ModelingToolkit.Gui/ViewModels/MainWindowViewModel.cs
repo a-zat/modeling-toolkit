@@ -307,7 +307,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public EditContext? Context { get; private set; }
 
     /// <summary>Whether a block is being edited rather than the model.</summary>
-    public bool IsEditingBlock => Context is { IsModel: false };
+    public bool IsEditingBlock => Context is { IsAtRoot: false };
 
     /// <summary>
     /// The entities that the 3D view shows in front of the rest, which it fades: the node selected, or else the reference
@@ -316,7 +316,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public IReadOnlyList<Entity>? EmphasizedPath => IsLookOnly
         ? null
         : (FramedByBox ? null : ModelTree.SelectedNode?.Path) ??
-          (Context is { IsModel: false } context ? context.Path : null);
+          (Context is { IsAtRoot: false } context ? context.Path : null);
 
     // Whether the node selected in the 3D view is a component, which it frames by its box and handles; a
     // mesh or a shape that was picked is shown in front of the rest instead, as one selected in the outline is.
@@ -402,7 +402,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             actions.Add(new("Paste", PasteCommand, Gesture: "⌘V"));
         }
-        if (Context is { IsModel: false })
+        if (Context is { IsAtRoot: false })
         {
             actions.Add(new("Leave block", LeaveContextCommand, Gesture: "Esc"));
         }
@@ -924,7 +924,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             {
                 return within;
             }
-            if (Context.IsModel)
+            if (Context.IsAtRoot)
             {
                 return []; // the model node
             }
@@ -953,7 +953,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void LeaveContext()
     {
-        if (Context is { IsModel: false } context)
+        if (Context is { IsAtRoot: false } context)
         {
             ModelTree.SelectedNode = null;
             context.Leave();
@@ -2111,6 +2111,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (Context is not null)
         {
             Context.Changed -= OnContextChanged;
+            Context.Dispose(); // it follows the document closed no more
         }
         // Before the properties, which show the elements that remain after a change.
         Elements = new ElementSelection(document);

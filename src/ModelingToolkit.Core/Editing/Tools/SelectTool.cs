@@ -318,7 +318,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         {
             host.SelectEntity(null);
             host.Elements.Clear();
-            if (input.ClickCount == 2 && !host.Context.IsModel)
+            if (input.ClickCount == 2 && !host.Context.IsAtRoot)
             {
                 host.Context.Leave(); // a double click outside the block leaves it, as one on it entered
             }
@@ -416,7 +416,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             host.SelectEntity(null);
             return true;
         }
-        if (!host.Context.IsModel)
+        if (!host.Context.IsAtRoot)
         {
             host.Context.Leave();
             return true;
@@ -441,7 +441,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         EditContext context = Host.Context;
         if (pick.Path is not { Count: > 0 } path)
         {
-            return context.IsModel ? "Click an object to select it" : "Double click outside the block or press Esc to leave it";
+            return context.IsAtRoot ? "Click an object to select it" : "Double click outside the block or press Esc to leave it";
         }
 
         IReadOnlyList<Entity>? within = context.Within(path);
