@@ -23,7 +23,7 @@ public sealed class ClipboardTests : IDisposable
         Assert.False(viewModel.CopyCommand.CanExecute(null));
         Assert.False(viewModel.PasteCommand.CanExecute(null));
 
-        viewModel.ModelTree.SelectCommand.Execute(new[] { box });
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new[] { box });
         viewModel.CopyCommand.Execute(null);
         viewModel.PasteCommand.Execute(null);
 
@@ -31,10 +31,10 @@ public sealed class ClipboardTests : IDisposable
         Entity pasted = viewModel.Document.Root.Entities[1];
         Assert.Equal("Box", pasted.Name);
         Assert.Equal(box.GetBoundingBox(), pasted.GetBoundingBox());
-        Assert.Same(pasted, viewModel.ModelTree.SelectedNode?.Entity);
-        Assert.True(Assert.IsType<SelectTool>(viewModel.ActiveTool).IsPlacing);
-        Assert.True(viewModel.SelectedInView); // not shown in front of the rest, as from the outline
-        Assert.Null(viewModel.EmphasizedPath);
+        Assert.Same(pasted, viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Entity);
+        Assert.True(Assert.IsType<SelectTool>(viewModel.ActiveWorkspace.ActiveTool).IsPlacing);
+        Assert.True(viewModel.ActiveWorkspace.SelectedInView); // not shown in front of the rest, as from the outline
+        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
         Assert.Contains("Paste", viewModel.UndoTip, StringComparison.Ordinal);
 
         viewModel.EscapeCommand.Execute(null);
@@ -46,7 +46,7 @@ public sealed class ClipboardTests : IDisposable
     {
         MainWindowViewModel viewModel = await Open();
         Entity box = viewModel.Document!.Root.Entities[0];
-        viewModel.ModelTree.SelectCommand.Execute(new[] { box });
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new[] { box });
 
         viewModel.CutCommand.Execute(null);
         Assert.Empty(viewModel.Document.Root.Entities);

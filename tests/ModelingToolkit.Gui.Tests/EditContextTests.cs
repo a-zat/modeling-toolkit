@@ -25,122 +25,122 @@ public sealed class EditContextTests : IDisposable
     {
         await OpenParts();
 
-        _viewModel.ViewInputCommand.Execute(Click(_left));
-        Assert.Equal([_left], _viewModel.ModelTree.SelectedNode?.Path);
-        Assert.Empty(_viewModel.SelectedElements);
-        Assert.False(_viewModel.IsEditingBlock);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left));
+        Assert.Equal([_left], _viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Path);
+        Assert.Empty(_viewModel.ActiveWorkspace.SelectedElements);
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
 
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
 
-        Assert.True(_viewModel.IsEditingBlock);
-        Assert.Equal("Left", _viewModel.ContextName);
-        Assert.Equal([_left], _viewModel.Context!.Path);
-        Assert.Null(_viewModel.ModelTree.SelectedNode);
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock);
+        Assert.Equal("Left", _viewModel.ActiveWorkspace.ContextName);
+        Assert.Equal([_left], _viewModel.ActiveWorkspace.Context!.Path);
+        Assert.Null(_viewModel.ActiveWorkspace.ModelTree.SelectedNode);
     }
 
     [Fact]
     public async Task InABlockAClickSelectsAnElementOfItsShapes()
     {
         await OpenParts();
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
 
-        _viewModel.ViewInputCommand.Execute(Click(_left));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left));
 
-        Assert.Equal([Face(_left)], _viewModel.SelectedElements);
-        Assert.True(_viewModel.IsEditingBlock);
+        Assert.Equal([Face(_left)], _viewModel.ActiveWorkspace.SelectedElements);
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock);
     }
 
     [Fact]
     public async Task ADoubleClickOutsideTheBlockLeavesItAndSelectsWhatWasClicked()
     {
         await OpenParts();
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        _viewModel.ViewInputCommand.Execute(Click(_left));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left));
 
-        _viewModel.ViewInputCommand.Execute(Click(_right));
-        Assert.True(_viewModel.IsEditingBlock); // one click is not enough
-        _viewModel.ViewInputCommand.Execute(Click(_right, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_right));
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock); // one click is not enough
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_right, clicks: 2));
 
-        Assert.False(_viewModel.IsEditingBlock);
-        Assert.Empty(_viewModel.SelectedElements);
-        Assert.Equal([_right], _viewModel.ModelTree.SelectedNode?.Path);
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
+        Assert.Empty(_viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal([_right], _viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Path);
     }
 
     [Fact]
     public async Task ADoubleClickOnNothingOrEscapeLeavesTheBlock()
     {
         await OpenParts();
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        _viewModel.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None));
-        Assert.True(_viewModel.IsEditingBlock);
-        _viewModel.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None, 2));
-        Assert.False(_viewModel.IsEditingBlock);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None));
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None, 2));
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
 
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        _viewModel.ViewInputCommand.Execute(Click(_left));
-        _viewModel.LeaveContextCommand.Execute(null);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left));
+        _viewModel.ActiveWorkspace.LeaveContextCommand.Execute(null);
 
-        Assert.False(_viewModel.IsEditingBlock);
-        Assert.Empty(_viewModel.SelectedElements);
-        Assert.Equal(string.Empty, _viewModel.ContextName);
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
+        Assert.Empty(_viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal(string.Empty, _viewModel.ActiveWorkspace.ContextName);
     }
 
     [Fact]
     public async Task ADoubleClickOnANodeOfAReferenceEntersItAndSelectingANodeOutsideLeaves()
     {
         await OpenParts();
-        ModelNodeViewModel right = _viewModel.ModelTree.Roots[1];
+        ModelNodeViewModel right = _viewModel.ActiveWorkspace.ModelTree.Roots[1];
 
-        _viewModel.ModelTree.EnterCommand!.Execute(right);
-        Assert.Equal([_right], _viewModel.Context!.Path);
-        _viewModel.ModelTree.SelectCommand.Execute(new Entity[] { _right, _box });
-        Assert.True(_viewModel.IsEditingBlock); // inside
+        _viewModel.ActiveWorkspace.ModelTree.EnterCommand!.Execute(right);
+        Assert.Equal([_right], _viewModel.ActiveWorkspace.Context!.Path);
+        _viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { _right, _box });
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock); // inside
 
-        _viewModel.ModelTree.SelectCommand.Execute(new Entity[] { _left });
+        _viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { _left });
 
-        Assert.False(_viewModel.IsEditingBlock);
-        Assert.Equal([_left], _viewModel.ModelTree.SelectedNode?.Path);
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
+        Assert.Equal([_left], _viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Path);
     }
 
     [Fact]
     public async Task TheViewEmphasizesTheSelectedNodeOrElseTheBlockBeingEdited()
     {
         await OpenParts();
-        Assert.Null(_viewModel.EmphasizedPath);
+        Assert.Null(_viewModel.ActiveWorkspace.EmphasizedPath);
 
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        Assert.Equal([_left], _viewModel.EmphasizedPath);
-        _viewModel.ModelTree.SelectCommand.Execute(new Entity[] { _left, _box });
-        Assert.Equal([_left, _box], _viewModel.EmphasizedPath);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        Assert.Equal([_left], _viewModel.ActiveWorkspace.EmphasizedPath);
+        _viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { _left, _box });
+        Assert.Equal([_left, _box], _viewModel.ActiveWorkspace.EmphasizedPath);
 
-        _viewModel.LeaveContextCommand.Execute(null);
-        Assert.Null(_viewModel.EmphasizedPath);
+        _viewModel.ActiveWorkspace.LeaveContextCommand.Execute(null);
+        Assert.Null(_viewModel.ActiveWorkspace.EmphasizedPath);
     }
 
     [Fact]
     public async Task TheTreeMarksTheReferenceWhoseBlockIsBeingEdited()
     {
         await OpenParts();
-        ModelNodeViewModel left = _viewModel.ModelTree.Roots[0];
+        ModelNodeViewModel left = _viewModel.ActiveWorkspace.ModelTree.Roots[0];
 
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
         Assert.True(left.IsContext);
         Assert.True(left.IsExpanded);
         Assert.Equal("1 solid · 6 faces", Assert.Single(left.Children).Detail);
 
-        _viewModel.EnterNodeCommand.Execute(_viewModel.ModelTree.Roots[1]);
+        _viewModel.ActiveWorkspace.EnterNodeCommand.Execute(_viewModel.ActiveWorkspace.ModelTree.Roots[1]);
         Assert.False(left.IsContext);
-        Assert.True(_viewModel.ModelTree.Roots[1].IsContext);
+        Assert.True(_viewModel.ActiveWorkspace.ModelTree.Roots[1].IsContext);
 
-        _viewModel.LeaveContextCommand.Execute(null);
-        Assert.DoesNotContain(_viewModel.ModelTree.Roots, node => node.IsContext);
+        _viewModel.ActiveWorkspace.LeaveContextCommand.Execute(null);
+        Assert.DoesNotContain(_viewModel.ActiveWorkspace.ModelTree.Roots, node => node.IsContext);
     }
 
     [Fact]
     public async Task TheCountsOfAGeometryFollowItsShapes()
     {
         await OpenParts();
-        ModelNodeViewModel geometry = Assert.Single(_viewModel.ModelTree.Roots[0].Children);
+        ModelNodeViewModel geometry = Assert.Single(_viewModel.ActiveWorkspace.ModelTree.Roots[0].Children);
 
         _viewModel.Edit(new Core.Editing.ReplaceShapeCommand("Cylinder", _box, _kernel.MakeCylinder(5, 10)));
 
@@ -151,38 +151,38 @@ public sealed class EditContextTests : IDisposable
     public async Task TheSelectToolIsActiveAndItsHintFollowsThePointer()
     {
         await OpenParts();
-        ToolItemViewModel select = _viewModel.Tools[0];
-        Assert.Equal(["Select", "Interact"], _viewModel.Tools.Select(tool => tool.Name));
+        ToolItemViewModel select = _viewModel.ActiveWorkspace.Tools[0];
+        Assert.Equal(["Select", "Interact"], _viewModel.ActiveWorkspace.Tools.Select(tool => tool.Name));
         Assert.True(select.IsActive);
         Assert.Equal("Select", select.Name);
-        Assert.Equal("Click an object to select it", _viewModel.ToolHint);
+        Assert.Equal("Click an object to select it", _viewModel.ActiveWorkspace.ToolHint);
         var changes = new List<string?>();
-        _viewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        _viewModel.ActiveWorkspace.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
 
-        _viewModel.ViewInputCommand.Execute(Click(_right) with { Kind = ViewportInputKind.Hover });
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_right) with { Kind = ViewportInputKind.Hover });
 
-        Assert.Equal("Click to select Right, double-click to edit its block", _viewModel.ToolHint);
-        Assert.Contains(nameof(MainWindowViewModel.ToolHint), changes);
-        Assert.Null(_viewModel.ModelTree.SelectedNode); // a hover selects nothing
+        Assert.Equal("Click to select Right, double-click to edit its block", _viewModel.ActiveWorkspace.ToolHint);
+        Assert.Contains(nameof(WorkspaceViewModel.ToolHint), changes);
+        Assert.Null(_viewModel.ActiveWorkspace.ModelTree.SelectedNode); // a hover selects nothing
     }
 
     [Fact]
     public async Task EscapeClearsTheSelectionThenLeavesTheBlock()
     {
         await OpenParts();
-        _viewModel.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        _viewModel.ViewInputCommand.Execute(Click(_left));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left));
 
         _viewModel.EscapeCommand.Execute(null);
-        Assert.Empty(_viewModel.SelectedElements);
-        Assert.True(_viewModel.IsEditingBlock);
+        Assert.Empty(_viewModel.ActiveWorkspace.SelectedElements);
+        Assert.True(_viewModel.ActiveWorkspace.IsEditingBlock);
 
-        _viewModel.ViewInputCommand.Execute(Click(_left) with { Kind = ViewportInputKind.Hover });
-        Assert.StartsWith("Click to select the face", _viewModel.ToolHint, StringComparison.Ordinal);
+        _viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(_left) with { Kind = ViewportInputKind.Hover });
+        Assert.StartsWith("Click to select the face", _viewModel.ActiveWorkspace.ToolHint, StringComparison.Ordinal);
 
         _viewModel.EscapeCommand.Execute(null);
-        Assert.False(_viewModel.IsEditingBlock);
-        Assert.Equal("Click to select Left, double-click to edit its block", _viewModel.ToolHint); // in the model now
+        Assert.False(_viewModel.ActiveWorkspace.IsEditingBlock);
+        Assert.Equal("Click to select Left, double-click to edit its block", _viewModel.ActiveWorkspace.ToolHint); // in the model now
     }
 
     private ElementReference Face(BlockReference reference) => new([reference, _box], ElementKind.Face, 0);

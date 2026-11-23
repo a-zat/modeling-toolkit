@@ -30,29 +30,29 @@ public sealed class EditingTests
     {
         MainWindowViewModel viewModel = await OpenBox();
         string before = viewModel.Document!.Root.Name;
-        viewModel.ModelTree.SelectCommand.Execute(new List<Entity>());
-        Assert.True(viewModel.Properties.IsEditable);
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity>());
+        Assert.True(viewModel.ActiveWorkspace.Properties.IsEditable);
 
-        viewModel.Properties.EditedName = " Flat ";
+        viewModel.ActiveWorkspace.Properties.EditedName = " Flat ";
 
         Assert.Equal("Flat", viewModel.Document.Root.Name);
-        Assert.Equal("Flat", viewModel.ModelTree.Model!.Name);
-        Assert.Equal("Flat", viewModel.Properties.Title);
+        Assert.Equal("Flat", viewModel.ActiveWorkspace.ModelTree.Model!.Name);
+        Assert.Equal("Flat", viewModel.ActiveWorkspace.Properties.Title);
         viewModel.UndoCommand.Execute(null);
         Assert.Equal(before, viewModel.Document.Root.Name);
-        Assert.Equal(before, viewModel.ModelTree.Model!.Name);
+        Assert.Equal(before, viewModel.ActiveWorkspace.ModelTree.Model!.Name);
     }
 
     [Fact]
     public async Task TheModelIsRenamedFromTheOutline()
     {
         MainWindowViewModel viewModel = await OpenBox();
-        ModelNodeViewModel model = viewModel.ModelTree.Model!;
+        ModelNodeViewModel model = viewModel.ActiveWorkspace.ModelTree.Model!;
 
-        viewModel.ModelTree.StartRenameCommand.Execute(model);
+        viewModel.ActiveWorkspace.ModelTree.StartRenameCommand.Execute(model);
         Assert.True(model.IsRenaming);
         model.EditedName = "Flat";
-        viewModel.ModelTree.CommitRenameCommand.Execute(model);
+        viewModel.ActiveWorkspace.ModelTree.CommitRenameCommand.Execute(model);
 
         Assert.Equal("Flat", viewModel.Document!.Root.Name);
         Assert.Equal("Flat", model.Name);
@@ -81,16 +81,16 @@ public sealed class EditingTests
             Entity loose = viewModel.Document!.Root.Entities.First(entity => entity.Name == "Wall");
             Entity component = viewModel.Document.Root.Entities.First(entity => entity.Name == "Chair");
 
-            void Pick(IReadOnlyList<Entity> picked) => viewModel.ViewInputCommand.Execute(
+            void Pick(IReadOnlyList<Entity> picked) => viewModel.ActiveWorkspace.ViewInputCommand.Execute(
                 new ViewportPick(picked, null, default, new System.Numerics.Vector3(0, 0, 1), KeyModifiers.None));
 
             Pick([loose]);
-            Assert.True(viewModel.SelectedInView);
-            Assert.Equal([loose], viewModel.EmphasizedPath);
-            Assert.Empty(viewModel.Handles);
+            Assert.True(viewModel.ActiveWorkspace.SelectedInView);
+            Assert.Equal([loose], viewModel.ActiveWorkspace.EmphasizedPath);
+            Assert.Empty(viewModel.ActiveWorkspace.Handles);
 
             Pick([component, ((BlockReference)component).Block.Entities[0]]);
-            Assert.Null(viewModel.EmphasizedPath); // a component is framed by its box instead
+            Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath); // a component is framed by its box instead
         }
         finally
         {
@@ -113,7 +113,7 @@ public sealed class EditingTests
         Assert.True(await viewModel.ConfirmCloseAsync()); // nothing changed
 
         SelectMesh(viewModel);
-        viewModel.Properties.EditedName = "Crate";
+        viewModel.ActiveWorkspace.Properties.EditedName = "Crate";
         Assert.False(await viewModel.ConfirmCloseAsync());
         Document before = viewModel.Document!;
         await viewModel.NewCommand.ExecuteAsync(null); // cancelled: the project stays
@@ -133,11 +133,11 @@ public sealed class EditingTests
         MainWindowViewModel viewModel = await OpenBox();
         ModelNodeViewModel mesh = SelectMesh(viewModel);
 
-        viewModel.Properties.EditedName = "  Crate ";
+        viewModel.ActiveWorkspace.Properties.EditedName = "  Crate ";
 
         Assert.Equal("Crate", mesh.Entity!.Name);
         Assert.Equal("Crate", mesh.Name);
-        Assert.Equal("Crate", viewModel.Properties.EditedName);
+        Assert.Equal("Crate", viewModel.ActiveWorkspace.Properties.EditedName);
         Assert.StartsWith("Undo Rename (", viewModel.UndoTip, StringComparison.Ordinal);
         Assert.StartsWith("Box.glb*", viewModel.Title, StringComparison.Ordinal);
         Assert.Equal("Box.glb*", viewModel.DocumentLabel);
@@ -157,7 +157,7 @@ public sealed class EditingTests
         MainWindowViewModel viewModel = await OpenBox();
         SelectMesh(viewModel);
 
-        viewModel.Properties.EditedName = "";
+        viewModel.ActiveWorkspace.Properties.EditedName = "";
 
         Assert.False(viewModel.UndoCommand.CanExecute(null));
     }
@@ -168,7 +168,7 @@ public sealed class EditingTests
         MainWindowViewModel viewModel = await OpenBox();
         var mesh = (MeshEntity)SelectMesh(viewModel).Entity!;
         Material own = mesh.Material!;
-        PropertiesViewModel properties = viewModel.Properties;
+        PropertiesViewModel properties = viewModel.ActiveWorkspace.Properties;
         Assert.Same(own, properties.Material);
         Assert.Equal(own.Name, properties.MaterialName);
 
@@ -194,10 +194,10 @@ public sealed class EditingTests
     {
         MainWindowViewModel viewModel = await OpenBox();
         var mesh = (MeshEntity)SelectMesh(viewModel).Entity!;
-        MaterialPickerViewModel picker = viewModel.Properties.Picker;
+        MaterialPickerViewModel picker = viewModel.ActiveWorkspace.Properties.Picker;
         int before = viewModel.Document!.Materials.Count;
 
-        viewModel.Properties.OpenPickerCommand.Execute(null);
+        viewModel.ActiveWorkspace.Properties.OpenPickerCommand.Execute(null);
         picker.ShowCategoryCommand.Execute("Metal");
         MaterialSwatch brass = picker.LibraryItems.Single(swatch => swatch.Name == "Brass");
         picker.PickCommand.Execute(brass);
@@ -209,13 +209,13 @@ public sealed class EditingTests
 
         // Another brass of the document, of other values, keeps its name: the new one takes a number.
         viewModel.Document.Materials.Add(new Material("Gold"));
-        viewModel.Properties.OpenPickerCommand.Execute(null);
+        viewModel.ActiveWorkspace.Properties.OpenPickerCommand.Execute(null);
         picker.PickCommand.Execute(picker.LibraryItems.Single(swatch => swatch.Name == "Gold"));
         Assert.Equal("Gold 2", mesh.Material!.Name);
         viewModel.UndoCommand.Execute(null);
         viewModel.Document.Materials.RemoveAt(viewModel.Document.Materials.Count - 1);
 
-        viewModel.Properties.OpenPickerCommand.Execute(null);
+        viewModel.ActiveWorkspace.Properties.OpenPickerCommand.Execute(null);
         picker.PickCommand.Execute(picker.ModelItems[0]);
         picker.PickCommand.Execute(brass); // made before: the same material
         Assert.Same(added, mesh.Material);
@@ -232,7 +232,7 @@ public sealed class EditingTests
     {
         MainWindowViewModel viewModel = await OpenBox();
         var mesh = (MeshEntity)SelectMesh(viewModel).Entity!;
-        MaterialPickerViewModel picker = viewModel.Properties.Picker;
+        MaterialPickerViewModel picker = viewModel.ActiveWorkspace.Properties.Picker;
         string image = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png");
         File.WriteAllBytes(image, [1, 2, 3]);
         int textures = viewModel.Document!.Textures.Count;
@@ -240,7 +240,7 @@ public sealed class EditingTests
         {
             picker.ChooseImage = () => Task.FromResult<string?>(image);
             picker.TextureSize = 250;
-            viewModel.Properties.OpenPickerCommand.Execute(null);
+            viewModel.ActiveWorkspace.Properties.OpenPickerCommand.Execute(null);
 
             await picker.PickTextureCommand.ExecuteAsync(null);
 
@@ -266,7 +266,7 @@ public sealed class EditingTests
     {
         MainWindowViewModel viewModel = await OpenBox();
         var mesh = (MeshEntity)SelectMesh(viewModel).Entity!;
-        MaterialPickerViewModel picker = viewModel.Properties.Picker;
+        MaterialPickerViewModel picker = viewModel.ActiveWorkspace.Properties.Picker;
 
         picker.CustomColor = Avalonia.Media.Color.FromRgb(0x20, 0x80, 0xC0);
         picker.Roughness = 0.3;
@@ -295,8 +295,8 @@ public sealed class EditingTests
         viewModel.DeleteCommand.Execute(null);
 
         Assert.DoesNotContain(entity, block.Entities);
-        Assert.Null(viewModel.ModelTree.SelectedNode);
-        Assert.Equal("Project", viewModel.Properties.Kind);
+        Assert.Null(viewModel.ActiveWorkspace.ModelTree.SelectedNode);
+        Assert.Equal("Project", viewModel.ActiveWorkspace.Properties.Kind);
         Assert.False(viewModel.DeleteCommand.CanExecute(null));
 
         viewModel.UndoCommand.Execute(null);
@@ -308,10 +308,10 @@ public sealed class EditingTests
     {
         MainWindowViewModel viewModel = await OpenBox();
 
-        viewModel.ModelTree.SelectedNode = viewModel.ModelTree.Model!;
+        viewModel.ActiveWorkspace.ModelTree.SelectedNode = viewModel.ActiveWorkspace.ModelTree.Model!;
 
         Assert.False(viewModel.DeleteCommand.CanExecute(null));
-        Assert.True(viewModel.Properties.IsEditable); // it can be renamed
+        Assert.True(viewModel.ActiveWorkspace.Properties.IsEditable); // it can be renamed
     }
 
     private static async Task<MainWindowViewModel> OpenBox()
@@ -323,9 +323,9 @@ public sealed class EditingTests
 
     private static ModelNodeViewModel SelectMesh(MainWindowViewModel viewModel)
     {
-        ModelNodeViewModel mesh = Flatten(viewModel.ModelTree.Model!).First(node => node.IsMesh);
-        viewModel.ModelTree.SelectCommand.Execute(mesh.Path);
-        return viewModel.ModelTree.SelectedNode!;
+        ModelNodeViewModel mesh = Flatten(viewModel.ActiveWorkspace.ModelTree.Model!).First(node => node.IsMesh);
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(mesh.Path);
+        return viewModel.ActiveWorkspace.ModelTree.SelectedNode!;
     }
 
     private static IEnumerable<ModelNodeViewModel> Flatten(ModelNodeViewModel node) =>

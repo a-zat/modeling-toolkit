@@ -53,7 +53,7 @@ public sealed class PointOfViewTests : IDisposable
     }
 
     private static void Click(MainWindowViewModel viewModel, IReadOnlyList<Entity> path, Point3d point) =>
-        viewModel.ViewInputCommand.Execute(new ViewportPick(path, null, point, new System.Numerics.Vector3(0, 0, 1),
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(path, null, point, new System.Numerics.Vector3(0, 0, 1),
             KeyModifiers.None, 1, ViewportInputKind.Click));
 
     [Fact]
@@ -93,13 +93,13 @@ public sealed class PointOfViewTests : IDisposable
 
         // Near where the leaf shows, the chair is sat on and the table stays as it is.
         Click(viewModel, [read, parts[1], parts[1].Block.Entities[0]], new Point3d(1000, 0, 450));
-        Assert.NotNull(viewModel.Seat);
+        Assert.NotNull(viewModel.ActiveWorkspace.Seat);
         Assert.DoesNotContain(viewModel.Animations.Items, item => item.IsOpen);
 
         // A click on the table extends it.
         viewModel.EscapeCommand.Execute(null);
         Click(viewModel, [read, parts[0], parts[0].Block.Entities[0]], new Point3d(800, 0, 760));
-        Assert.Null(viewModel.Seat);
+        Assert.Null(viewModel.ActiveWorkspace.Seat);
         Assert.Contains(viewModel.Animations.Items, item => item.IsOpen);
     }
 
@@ -109,17 +109,17 @@ public sealed class PointOfViewTests : IDisposable
         MainWindowViewModel viewModel = await OpenRoomAsync();
         viewModel.ToggleWalkCommand.Execute(null);
         Click(viewModel, MeshOf(viewModel, "Door"), new Point3d(500, 500, 0));
-        Point3d? walkedFrom = viewModel.WalkStart;
+        Point3d? walkedFrom = viewModel.ActiveWorkspace.WalkStart;
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2000, 0, 450));
-        Assert.NotNull(viewModel.Seat);
+        Assert.NotNull(viewModel.ActiveWorkspace.Seat);
 
         // Nothing under the pointer: the sky.
-        viewModel.ViewInputCommand.Execute(new ViewportPick(null, null, default, new System.Numerics.Vector3(0, 0, 1),
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, new System.Numerics.Vector3(0, 0, 1),
             KeyModifiers.None, 1, ViewportInputKind.Click));
 
-        Assert.Null(viewModel.Seat);
-        Assert.True(viewModel.IsWalking);
-        Assert.Equal(walkedFrom, viewModel.WalkStart);
+        Assert.Null(viewModel.ActiveWorkspace.Seat);
+        Assert.True(viewModel.ActiveWorkspace.IsWalking);
+        Assert.Equal(walkedFrom, viewModel.ActiveWorkspace.WalkStart);
     }
 
     [Fact]
@@ -128,21 +128,21 @@ public sealed class PointOfViewTests : IDisposable
         MainWindowViewModel viewModel = await OpenRoomAsync();
         viewModel.ToggleWalkCommand.Execute(null);
         Click(viewModel, MeshOf(viewModel, "Door"), new Point3d(500, 500, 0));
-        Assert.True(viewModel.IsWalking);
+        Assert.True(viewModel.ActiveWorkspace.IsWalking);
 
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2100, 0, 450));
-        WalkSeat seat = Assert.IsType<WalkSeat>(viewModel.Seat);
+        WalkSeat seat = Assert.IsType<WalkSeat>(viewModel.ActiveWorkspace.Seat);
         Assert.Equal(new Point3d(2000, 0, 1200), seat.Eye);
         Assert.Equal(Math.PI / 2, seat.Yaw, 1e-9);
 
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2000, 100, 450));
-        Assert.Null(viewModel.Seat);
+        Assert.Null(viewModel.ActiveWorkspace.Seat);
 
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2000, 100, 450));
-        Assert.NotNull(viewModel.Seat);
+        Assert.NotNull(viewModel.ActiveWorkspace.Seat);
         viewModel.EscapeCommand.Execute(null); // stands up, still walking
-        Assert.Null(viewModel.Seat);
-        Assert.True(viewModel.IsWalking);
+        Assert.Null(viewModel.ActiveWorkspace.Seat);
+        Assert.True(viewModel.ActiveWorkspace.IsWalking);
     }
 
     [Fact]
@@ -151,21 +151,21 @@ public sealed class PointOfViewTests : IDisposable
         MainWindowViewModel viewModel = await OpenRoomAsync();
         viewModel.ToggleWalkCommand.Execute(null);
         Click(viewModel, MeshOf(viewModel, "Door"), new Point3d(500, 500, 0));
-        Assert.Empty(viewModel.Beacons); // not asked for
+        Assert.Empty(viewModel.ActiveWorkspace.Beacons); // not asked for
 
         viewModel.ShowsUsable = true;
-        Assert.Equal(2, viewModel.Beacons.Count);
-        Assert.Contains(viewModel.Beacons, beacon => beacon.Point == new Point3d(0, 3000, 1000)); // in the door
-        Assert.Contains(viewModel.Beacons, beacon => beacon.Point.X == 2000 && beacon.Point.Z < 1200); // over the seat
+        Assert.Equal(2, viewModel.ActiveWorkspace.Beacons.Count);
+        Assert.Contains(viewModel.ActiveWorkspace.Beacons, beacon => beacon.Point == new Point3d(0, 3000, 1000)); // in the door
+        Assert.Contains(viewModel.ActiveWorkspace.Beacons, beacon => beacon.Point.X == 2000 && beacon.Point.Z < 1200); // over the seat
 
         Click(viewModel, MeshOf(viewModel, "Door"), new Point3d(0, 3000, 1000)); // opens it
-        Assert.Single(viewModel.Beacons);
+        Assert.Single(viewModel.ActiveWorkspace.Beacons);
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2000, 0, 450)); // sits
-        Assert.Empty(viewModel.Beacons);
+        Assert.Empty(viewModel.ActiveWorkspace.Beacons);
 
         viewModel.EscapeCommand.Execute(null);
         viewModel.EscapeCommand.Execute(null); // out of the walk
-        Assert.Empty(viewModel.Beacons);
+        Assert.Empty(viewModel.ActiveWorkspace.Beacons);
     }
 
     [Fact]
@@ -174,35 +174,35 @@ public sealed class PointOfViewTests : IDisposable
         MainWindowViewModel viewModel = await OpenRoomAsync();
         var door = (BlockReference)viewModel.Document!.Root.Entities.First(entity => entity.Name == "Door");
         var chair = (BlockReference)viewModel.Document.Root.Entities.First(entity => entity.Name == "Chair");
-        viewModel.ModelTree.SelectCommand.Execute(new List<Entity> { door });
-        Assert.True(viewModel.Properties.HasAnchors);
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity> { door });
+        Assert.True(viewModel.ActiveWorkspace.Properties.HasAnchors);
 
         // A click elsewhere does not place it; a click on the door does, in the block of the door.
-        viewModel.Properties.AddAnchorCommand.Execute(null);
-        Assert.True(viewModel.IsPlacingAnchor);
+        viewModel.ActiveWorkspace.Properties.AddAnchorCommand.Execute(null);
+        Assert.True(viewModel.ActiveWorkspace.IsPlacingAnchor);
         Click(viewModel, MeshOf(viewModel, "Chair"), new Point3d(2000, 0, 450));
         Assert.Empty(door.Block.Entities.OfType<AnchorEntity>());
         Click(viewModel, MeshOf(viewModel, "Door"), new Point3d(100, 3100, 1000));
-        Assert.False(viewModel.IsPlacingAnchor);
+        Assert.False(viewModel.ActiveWorkspace.IsPlacingAnchor);
         AnchorEntity anchor = Assert.Single(door.Block.Entities.OfType<AnchorEntity>());
         Assert.Equal(new Point3d(100, 100, 1000), anchor.Point);
-        AnchorRowViewModel row = Assert.Single(viewModel.Properties.Anchors);
+        AnchorRowViewModel row = Assert.Single(viewModel.ActiveWorkspace.Properties.Anchors);
         row.Name = "Handle";
         Assert.Equal("Handle", anchor.Name);
 
         // The chair follows it, chosen in its properties; then it moves with the door, and with the anchor.
         chair.Transform = Transform.Translation(500, 2000, 0);
-        viewModel.ModelTree.SelectCommand.Execute(new List<Entity> { chair });
-        AttachChoice choice = Assert.Single(viewModel.Properties.AttachChoices, item => item.Attachment is not null);
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity> { chair });
+        AttachChoice choice = Assert.Single(viewModel.ActiveWorkspace.Properties.AttachChoices, item => item.Attachment is not null);
         Assert.Equal("Handle of Door", choice.Label);
-        viewModel.Properties.AttachCommand.Execute(choice);
+        viewModel.ActiveWorkspace.Properties.AttachCommand.Execute(choice);
         Assert.Single(viewModel.Document.Attachments);
-        Assert.Equal("Handle of Door", viewModel.Properties.Attached?.Label);
+        Assert.Equal("Handle of Door", viewModel.ActiveWorkspace.Properties.Attached?.Label);
 
         door.Transform = Transform.Translation(0, 3500, 0);
         Assert.Equal(new Point3d(500, 2500, 0), chair.Transform.Apply(Point3d.Origin));
-        viewModel.ModelTree.SelectCommand.Execute(new List<Entity> { door });
-        viewModel.Properties.Anchors[0].X = "300";
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity> { door });
+        viewModel.ActiveWorkspace.Properties.Anchors[0].X = "300";
         Assert.Equal(new Point3d(700, 2500, 0), chair.Transform.Apply(Point3d.Origin));
 
         viewModel.UndoCommand.Execute(null); // the move of the anchor
@@ -216,14 +216,14 @@ public sealed class PointOfViewTests : IDisposable
     {
         MainWindowViewModel viewModel = await OpenRoomAsync();
         var chair = (BlockReference)viewModel.Document!.Root.Entities.First(entity => entity.Name == "Chair");
-        viewModel.ModelTree.SelectCommand.Execute(new List<Entity> { chair });
-        AnchorRowViewModel row = Assert.Single(viewModel.Properties.Anchors);
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity> { chair });
+        AnchorRowViewModel row = Assert.Single(viewModel.ActiveWorkspace.Properties.Anchors);
         Assert.True(row.CanLook);
 
         row.LookCommand.Execute(null);
 
-        Assert.True(viewModel.IsWalking);
-        WalkSeat seat = Assert.IsType<WalkSeat>(viewModel.Seat);
+        Assert.True(viewModel.ActiveWorkspace.IsWalking);
+        WalkSeat seat = Assert.IsType<WalkSeat>(viewModel.ActiveWorkspace.Seat);
         Assert.Equal(new Point3d(2000, 0, 1200), seat.Eye);
     }
 

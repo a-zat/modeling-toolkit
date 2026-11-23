@@ -49,7 +49,7 @@ public partial class StatusBarView : UserControl
     /// </summary>
     public bool TakeTyping(string text)
     {
-        if (_viewModel is not { HasMeasurement: true } || MeasurementField.IsFocused)
+        if (_workspace is not { HasMeasurement: true } || MeasurementField.IsFocused)
         {
             return false;
         }
@@ -71,12 +71,37 @@ public partial class StatusBarView : UserControl
         {
             _viewModel.PropertyChanged += OnViewModelChanged;
         }
+        Follow(_viewModel?.ActiveWorkspace);
+    }
+
+    // The measure shown is that of the tool of the active workspace.
+    private void Follow(WorkspaceViewModel? workspace)
+    {
+        if (_workspace is not null)
+        {
+            _workspace.PropertyChanged -= OnWorkspaceChanged;
+        }
+        _workspace = workspace;
+        if (workspace is not null)
+        {
+            workspace.PropertyChanged += OnWorkspaceChanged;
+        }
         ShowMeasurement();
     }
 
+    private WorkspaceViewModel? _workspace;
+
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.Measurement))
+        if (e.PropertyName == nameof(MainWindowViewModel.ActiveWorkspace))
+        {
+            Follow(_viewModel?.ActiveWorkspace);
+        }
+    }
+
+    private void OnWorkspaceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(WorkspaceViewModel.Measurement))
         {
             ShowMeasurement();
         }
@@ -87,7 +112,7 @@ public partial class StatusBarView : UserControl
     {
         if (!MeasurementField.IsFocused)
         {
-            MeasurementField.Text = _viewModel?.Measurement;
+            MeasurementField.Text = _workspace?.Measurement;
         }
     }
 
@@ -103,7 +128,7 @@ public partial class StatusBarView : UserControl
         TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<Viewport.ViewportView>().FirstOrDefault()?.Focus();
         if (e.Key == Key.Enter)
         {
-            _viewModel?.TypeMeasurementCommand.Execute(text);
+            _workspace?.TypeMeasurementCommand.Execute(text);
             e.Handled = true;
         }
         ShowMeasurement();

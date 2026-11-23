@@ -50,7 +50,7 @@
           </Border>
           <Border Classes="group">
             <StackPanel Orientation="Horizontal" Spacing="2">
-              <ToggleButton Classes="tool" IsChecked="{Binding IsWalkActive, Mode=OneWay}" Command="{Binding ToggleWalkCommand}"
+              <ToggleButton Classes="tool" IsChecked="{Binding ActiveWorkspace.IsWalkActive, Mode=OneWay}" Command="{Binding ToggleWalkCommand}"
                             ToolTip.Tip="Walk through the model at the height of the eyes: click where to stand">
                 <PathIcon Data="{StaticResource Icon.Walk}" />
               </ToggleButton>
@@ -129,12 +129,12 @@
     <Grid x:Name="Panels" ColumnDefinitions="Auto,*,Auto,300">
       <!-- The tools of the 3D view, beside it: controls cannot float over its native view. -->
       <Border Grid.Column="0" Classes="toolColumn">
-        <ItemsControl ItemsSource="{Binding Tools}" IsEnabled="{Binding IsEditable}">
+        <ItemsControl ItemsSource="{Binding ActiveWorkspace.Tools}" IsEnabled="{Binding ActiveWorkspace.IsEditable}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:ToolItemViewModel">
               <!-- A button rather than a toggle, which would turn itself off when clicked while its tool stays on. -->
               <Button Classes="tool" Classes.active="{Binding IsActive}"
-                      Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).ActivateToolCommand}"
+                      Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).ActiveWorkspace.ActivateToolCommand}"
                       CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}">
                 <PathIcon Data="{Binding Icon, Converter={x:Static views:ResourceConverter.Instance}}" />
               </Button>
@@ -143,28 +143,28 @@
         </ItemsControl>
       </Border>
 
-      <viewport:ViewportView x:Name="Viewport" Grid.Column="1" Document="{Binding Document}"
-                             Selection="{Binding EmphasizedPath}"
-                             InputCommand="{Binding ViewInputCommand}"
-                             IsWindowSelectionEnabled="{Binding IsSelecting}" EditPath="{Binding EditPath}"
-                             WindowSelectCommand="{Binding WindowSelectCommand}"
-                             HighlightedElements="{Binding ShownElements}"
+      <viewport:ViewportView x:Name="Viewport" Grid.Column="1" Document="{Binding ActiveWorkspace.Document}"
+                             Selection="{Binding ActiveWorkspace.EmphasizedPath}"
+                             InputCommand="{Binding ActiveWorkspace.ViewInputCommand}"
+                             IsWindowSelectionEnabled="{Binding ActiveWorkspace.IsSelecting}" EditPath="{Binding ActiveWorkspace.EditPath}"
+                             WindowSelectCommand="{Binding ActiveWorkspace.WindowSelectCommand}"
+                             HighlightedElements="{Binding ActiveWorkspace.ShownElements}"
                              WarningsCommand="{Binding ReportViewWarningsCommand}"
                              DisplayMode="{Binding DisplayMode}" RenderStyle="{Binding RenderStyle}"
                              IsPerspective="{Binding IsPerspective}"
                              IsGridVisible="{Binding IsGridVisible}"
                              HighlightsHover="{Binding HighlightsHover}"
-                             Eye="{Binding ViewEye, Mode=OneWayToSource}"
-                             Pose="{Binding Pose}"
-                             MovingReference="{Binding MovingReference}"
-                             GrabbablePath="{Binding GrabbablePath}"
-                             Handles="{Binding Handles}"
-                             IsWalking="{Binding IsWalking}" IsPlacingWalk="{Binding IsPlacingWalk}" WalkStart="{Binding WalkStart}"
-                             Seat="{Binding Seat}" Beacons="{Binding Beacons}"
+                             Eye="{Binding ActiveWorkspace.ViewEye, Mode=OneWayToSource}"
+                             Pose="{Binding ActiveWorkspace.Pose}"
+                             MovingReference="{Binding ActiveWorkspace.MovingReference}"
+                             GrabbablePath="{Binding ActiveWorkspace.GrabbablePath}"
+                             Handles="{Binding ActiveWorkspace.Handles}"
+                             IsWalking="{Binding ActiveWorkspace.IsWalking}" IsPlacingWalk="{Binding ActiveWorkspace.IsPlacingWalk}" WalkStart="{Binding ActiveWorkspace.WalkStart}"
+                             Seat="{Binding ActiveWorkspace.Seat}" Beacons="{Binding ActiveWorkspace.Beacons}"
                              Environment="{Binding SkyEnvironment}" Collides="{Binding Collisions}"
                              WalkSettings="{Binding WalkSettings}" EdgeWidth="{Binding EdgeWidth}"
                              OutlineWidth="{Binding OutlineWidth}"
-                             Overlay="{Binding Overlay}" />
+                             Overlay="{Binding ActiveWorkspace.Overlay}" />
       <!-- The time of day, in the rendered display mode, in the corner of the ViewCube, which it hides: a popup, as
            nothing else is drawn over the native view, opened once the window is (see the code behind). -->
       <Popup x:Name="TimeOfDayPopup" Grid.Column="1"
@@ -219,18 +219,18 @@
         <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                     Margin="0,0,34,0" Spacing="2" IsVisible="{Binding IsOutlineExpanded}">
           <ToggleButton Classes="tool" Width="NaN" Padding="8,0" Height="22" FontSize="11" Content="Structure"
-                        IsChecked="{Binding !ShowsLayers, Mode=OneWay}" Command="{Binding ShowStructureCommand}"
+                        IsChecked="{Binding !ActiveWorkspace.ShowsLayers, Mode=OneWay}" Command="{Binding ActiveWorkspace.ShowStructureCommand}"
                         ToolTip.Tip="The components and entities, as the file holds them" />
           <ToggleButton Classes="tool" Width="NaN" Padding="8,0" Height="22" FontSize="11" Content="Layers"
-                        IsChecked="{Binding ShowsLayers, Mode=OneWay}" Command="{Binding ShowLayersCommand}"
+                        IsChecked="{Binding ActiveWorkspace.ShowsLayers, Mode=OneWay}" Command="{Binding ActiveWorkspace.ShowLayersCommand}"
                         ToolTip.Tip="What is on each layer, each shown or hidden" />
         </StackPanel>
         <Panel Grid.Row="1">
-          <Border IsVisible="{Binding !ShowsLayers}">
-            <views:ModelTreeView DataContext="{Binding ModelTree}" />
+          <Border IsVisible="{Binding !ActiveWorkspace.ShowsLayers}">
+            <views:ModelTreeView DataContext="{Binding ActiveWorkspace.ModelTree}" />
           </Border>
-          <Border IsVisible="{Binding ShowsLayers}">
-            <views:LayersView DataContext="{Binding Layers}" />
+          <Border IsVisible="{Binding ActiveWorkspace.ShowsLayers}">
+            <views:LayersView DataContext="{Binding ActiveWorkspace.Layers}" />
           </Border>
         </Panel>
         <GridSplitter Grid.Row="2" Classes="horizontal" ResizeDirection="Rows"
@@ -238,7 +238,7 @@
         <!-- The properties of the selection, with the movements of what it holds. -->
         <DockPanel Grid.Row="3">
           <TextBlock DockPanel.Dock="Top" Classes="label" Text="PROPERTIES" Margin="14,10,14,6" />
-          <views:PropertiesView DataContext="{Binding Properties}" />
+          <views:PropertiesView DataContext="{Binding ActiveWorkspace.Properties}" />
         </DockPanel>
       </Grid>
     </Grid>

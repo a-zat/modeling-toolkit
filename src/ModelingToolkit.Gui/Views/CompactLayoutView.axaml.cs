@@ -36,7 +36,7 @@ public partial class CompactLayoutView : UserControl
         _viewModel = DataContext as MainWindowViewModel;
         if (_viewModel is not null)
         {
-            _viewModel.Camera = Viewport;
+            _viewModel.ActiveWorkspace.Camera = Viewport;
             _viewModel.PropertyChanged += OnPanelsChanged;
             UpdatePanels(_viewModel);
         }
@@ -60,7 +60,7 @@ public partial class CompactLayoutView : UserControl
         base.OnDetachedFromVisualTree(e);
         if (_viewModel is not null)
         {
-            _viewModel.Camera = null;
+            _viewModel.ActiveWorkspace.Camera = null;
             _viewModel.PropertyChanged -= OnPanelsChanged;
             _viewModel = null;
         }
@@ -90,7 +90,7 @@ public partial class CompactLayoutView : UserControl
     private void OnViewportContextRequested(object? sender, Viewport.ViewportPick pick)
     {
         if (DataContext is not MainWindowViewModel viewModel ||
-            viewModel.ContextActions(pick) is not { Count: > 0 } actions)
+            viewModel.ActiveWorkspace.ContextActions(pick) is not { Count: > 0 } actions)
         {
             return;
         }

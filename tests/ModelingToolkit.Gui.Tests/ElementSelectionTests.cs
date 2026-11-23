@@ -21,15 +21,15 @@ public sealed class ElementSelectionTests : IDisposable
     public async Task AClickedFaceIsSelectedAloneWithItsAreaAndPlane()
     {
         (MainWindowViewModel viewModel, BrepEntity box) = await OpenBox();
-        viewModel.ModelTree.SelectCommand.Execute(new Entity[] { box });
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { box });
         ElementReference top = Face(box, normalZ: 1);
 
-        viewModel.ViewInputCommand.Execute(Click(top));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(top));
 
-        Assert.Equal([top], viewModel.SelectedElements);
-        Assert.Null(viewModel.ModelTree.SelectedNode);
+        Assert.Equal([top], viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Null(viewModel.ActiveWorkspace.ModelTree.SelectedNode);
         Assert.True(viewModel.DeleteCommand.CanExecute(null)); // erases the face
-        PropertiesViewModel properties = viewModel.Properties;
+        PropertiesViewModel properties = viewModel.ActiveWorkspace.Properties;
         Assert.True(properties.HasSelection);
         Assert.False(properties.IsEditable);
         Assert.Equal(("Face", "of Box"), (properties.Title, properties.Kind));
@@ -49,44 +49,44 @@ public sealed class ElementSelectionTests : IDisposable
         ElementReference first = new([box], ElementKind.Edge, 0), second = new([box], ElementKind.Edge, 1);
         ElementReference vertex = new([box], ElementKind.Vertex, 0);
 
-        viewModel.ViewInputCommand.Execute(Click(first));
-        Assert.Equal([new PropertyRow("Length", "100.0 mm"), new PropertyRow("Curve", "Line")], viewModel.Properties.Rows);
-        viewModel.ViewInputCommand.Execute(Click(second, KeyModifiers.Shift));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(first));
+        Assert.Equal([new PropertyRow("Length", "100.0 mm"), new PropertyRow("Curve", "Line")], viewModel.ActiveWorkspace.Properties.Rows);
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(second, KeyModifiers.Shift));
 
-        Assert.Equal([first, second], viewModel.SelectedElements);
-        Assert.Equal(("2 elements", "Selection"), (viewModel.Properties.Title, viewModel.Properties.Kind));
+        Assert.Equal([first, second], viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal(("2 elements", "Selection"), (viewModel.ActiveWorkspace.Properties.Title, viewModel.ActiveWorkspace.Properties.Kind));
         Assert.Equal([new PropertyRow("Edges", "2"), new PropertyRow("Total length", "200.0 mm")],
-            viewModel.Properties.Rows);
+            viewModel.ActiveWorkspace.Properties.Rows);
 
-        viewModel.ViewInputCommand.Execute(Click(vertex, KeyModifiers.Shift));
-        viewModel.ViewInputCommand.Execute(Click(first, KeyModifiers.Shift));
-        Assert.Equal([second, vertex], viewModel.SelectedElements);
-        Assert.Equal([new PropertyRow("Edges", "1"), new PropertyRow("Vertices", "1")], viewModel.Properties.Rows);
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(vertex, KeyModifiers.Shift));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(first, KeyModifiers.Shift));
+        Assert.Equal([second, vertex], viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal([new PropertyRow("Edges", "1"), new PropertyRow("Vertices", "1")], viewModel.ActiveWorkspace.Properties.Rows);
     }
 
     [Fact]
     public async Task AClickOnNothingClearsTheSelection()
     {
         (MainWindowViewModel viewModel, BrepEntity box) = await OpenBox();
-        viewModel.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Vertex, 0)));
-        Assert.StartsWith("Position", viewModel.Properties.Rows[0].Name, StringComparison.Ordinal);
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Vertex, 0)));
+        Assert.StartsWith("Position", viewModel.ActiveWorkspace.Properties.Rows[0].Name, StringComparison.Ordinal);
 
-        viewModel.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None));
 
-        Assert.Empty(viewModel.SelectedElements);
-        Assert.Equal("Project", viewModel.Properties.Kind);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal("Project", viewModel.ActiveWorkspace.Properties.Kind);
     }
 
     [Fact]
     public async Task SelectingANodeOfTheTreeUnselectsTheElements()
     {
         (MainWindowViewModel viewModel, BrepEntity box) = await OpenBox();
-        viewModel.ViewInputCommand.Execute(Click(Face(box, normalZ: 1)));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(Face(box, normalZ: 1)));
 
-        viewModel.ModelTree.SelectCommand.Execute(new Entity[] { box });
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { box });
 
-        Assert.Empty(viewModel.SelectedElements);
-        Assert.Equal("Box", viewModel.Properties.Title);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal("Box", viewModel.ActiveWorkspace.Properties.Title);
         Assert.True(viewModel.DeleteCommand.CanExecute(null));
     }
 
@@ -94,14 +94,14 @@ public sealed class ElementSelectionTests : IDisposable
     public async Task ReplacingTheShapeUnselectsItsElementsAndUndoDoesNotBringThemBack()
     {
         (MainWindowViewModel viewModel, BrepEntity box) = await OpenBox();
-        viewModel.ViewInputCommand.Execute(Click(Face(box, normalZ: 1)));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(Face(box, normalZ: 1)));
 
         viewModel.Edit(new Core.Editing.ReplaceShapeCommand("Shrink", box, _kernel.MakeBox(10, 10, 10)));
 
-        Assert.Empty(viewModel.SelectedElements);
-        Assert.Equal("Project", viewModel.Properties.Kind);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedElements);
+        Assert.Equal("Project", viewModel.ActiveWorkspace.Properties.Kind);
         viewModel.UndoCommand.Execute(null);
-        Assert.Empty(viewModel.SelectedElements);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedElements);
     }
 
     [Fact]
@@ -111,9 +111,9 @@ public sealed class ElementSelectionTests : IDisposable
         var red = new Material("Red");
         viewModel.Document!.Materials.Add(red);
         ElementReference top = Face(box, normalZ: 1);
-        viewModel.ViewInputCommand.Execute(Click(top));
-        viewModel.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Edge, 0), KeyModifiers.Shift));
-        PropertiesViewModel properties = viewModel.Properties;
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(top));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Edge, 0), KeyModifiers.Shift));
+        PropertiesViewModel properties = viewModel.ActiveWorkspace.Properties;
         Assert.True(properties.HasMaterial); // the face, not the edge
 
         properties.Paint(red);
@@ -121,7 +121,7 @@ public sealed class ElementSelectionTests : IDisposable
         Assert.Equal([top.Index], box.FaceMaterials.Keys);
         Assert.Same(red, box.MaterialOf(top.Index));
 
-        viewModel.ModelTree.SelectCommand.Execute(new Entity[] { box });
+        viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new Entity[] { box });
         Assert.True(properties.IsMixedMaterial);
         Assert.Equal("Mixed", properties.MaterialName);
         Assert.Null(properties.Material);
@@ -132,7 +132,7 @@ public sealed class ElementSelectionTests : IDisposable
         viewModel.UndoCommand.Execute(null);
         Assert.Equal([top.Index], box.FaceMaterials.Keys);
 
-        viewModel.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Vertex, 0)));
+        viewModel.ActiveWorkspace.ViewInputCommand.Execute(Click(new ElementReference([box], ElementKind.Vertex, 0)));
         Assert.False(properties.HasMaterial);
     }
 

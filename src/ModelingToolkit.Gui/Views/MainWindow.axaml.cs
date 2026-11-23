@@ -40,7 +40,7 @@ public partial class MainWindow : Window
             return;
         }
         if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && e.Source is not TextBox &&
-            DataContext is MainWindowViewModel viewModel && viewModel.SwitchMoveRotate())
+            DataContext is MainWindowViewModel viewModel && viewModel.ActiveWorkspace.SwitchMoveRotate())
         {
             e.Handled = true;
         }
@@ -80,7 +80,7 @@ public partial class MainWindow : Window
             viewModel.FileDialogs = new StorageProviderFileDialogs(this);
             viewModel.ShowSimplify = simplify => new SimplifyWindow { DataContext = simplify }.ShowDialog(this);
             viewModel.AskToSave = name => new SaveChangesWindow(name).ShowDialog<SaveChoice>(this);
-            viewModel.ModelTree.ConfirmDelete = (what, count) => new ConfirmDeleteWindow(what, count).ShowDialog<bool>(this);
+            viewModel.ActiveWorkspace.ModelTree.ConfirmDelete = (what, count) => new ConfirmDeleteWindow(what, count).ShowDialog<bool>(this);
         }
     }
 

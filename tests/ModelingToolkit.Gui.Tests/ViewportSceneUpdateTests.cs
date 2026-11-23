@@ -332,9 +332,9 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
         var away = new Block("Far") { Entities = { Box(3000, 3400, 100, 900) } };
 
         Assert.Equal(new Point3d(10, 20, 0),
-            ViewModels.MainWindowViewModel.PlacingPoint(new BlockReference(standing, Transform.Translation(10, 20, 0))));
+            ViewModels.WorkspaceViewModel.PlacingPoint(new BlockReference(standing, Transform.Translation(10, 20, 0))));
         Assert.Equal(new Point3d(3200, 3200, 100),
-            ViewModels.MainWindowViewModel.PlacingPoint(new BlockReference(away, Transform.Identity)));
+            ViewModels.WorkspaceViewModel.PlacingPoint(new BlockReference(away, Transform.Identity)));
     }
 
     // A box from (a, a, bottom) to (b, b, top), as a mesh of its corners.

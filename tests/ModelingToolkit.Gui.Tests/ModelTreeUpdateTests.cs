@@ -336,19 +336,19 @@ public sealed class ModelTreeUpdateTests
         var viewModel = new MainWindowViewModel(new DocumentFormats([new GltfReader()], []), new NoAppearance());
         await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
         Document document = viewModel.Document!;
-        Assert.Equal("Project", viewModel.Properties.Kind); // nothing selected
-        Assert.Contains(new PropertyRow("Meshes", "1 (1 placed)"), viewModel.Properties.Rows);
+        Assert.Equal("Project", viewModel.ActiveWorkspace.Properties.Kind); // nothing selected
+        Assert.Contains(new PropertyRow("Meshes", "1 (1 placed)"), viewModel.ActiveWorkspace.Properties.Rows);
 
         document.Root.Entities.Add(Square());
 
-        Assert.Contains(new PropertyRow("Meshes", "2 (2 placed)"), viewModel.Properties.Rows);
+        Assert.Contains(new PropertyRow("Meshes", "2 (2 placed)"), viewModel.ActiveWorkspace.Properties.Rows);
 
-        ModelNodeViewModel squareNode = viewModel.ModelTree.Roots[^1]; // the one geometry of the model
+        ModelNodeViewModel squareNode = viewModel.ActiveWorkspace.ModelTree.Roots[^1]; // the one geometry of the model
         Assert.IsType<MeshEntity>(squareNode.Entity);
-        viewModel.ModelTree.SelectedNode = squareNode;
+        viewModel.ActiveWorkspace.ModelTree.SelectedNode = squareNode;
         squareNode.Entity!.Name = "Floor";
 
-        Assert.Equal("Floor", viewModel.Properties.Title);
+        Assert.Equal("Floor", viewModel.ActiveWorkspace.Properties.Title);
     }
 
     private sealed class NoAppearance : IAppearance

@@ -16,24 +16,24 @@
       </ToggleButton>
 
       <!-- The material of the paint tool, chosen in the picker. -->
-      <Panel DockPanel.Dock="Right" Margin="12,0,0,0" IsVisible="{Binding IsPainting}">
-        <Button x:Name="PaintButton" Classes="field" Padding="6,0" Height="22" MinHeight="22" Command="{Binding OpenPaintPickerCommand}"
+      <Panel DockPanel.Dock="Right" Margin="12,0,0,0" IsVisible="{Binding ActiveWorkspace.IsPainting}">
+        <Button x:Name="PaintButton" Classes="field" Padding="6,0" Height="22" MinHeight="22" Command="{Binding ActiveWorkspace.OpenPaintPickerCommand}"
                 ToolTip.Tip="The material to paint with">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <Border Classes="swatch" Background="{Binding PaintBrush}" />
-            <TextBlock Text="{Binding PaintName}" VerticalAlignment="Center" />
+            <Border Classes="swatch" Background="{Binding ActiveWorkspace.PaintBrush}" />
+            <TextBlock Text="{Binding ActiveWorkspace.PaintName}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Popup IsOpen="{Binding PaintPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PaintButton}"
+        <Popup IsOpen="{Binding ActiveWorkspace.PaintPicker.IsOpen, Mode=TwoWay}" PlacementTarget="{Binding #PaintButton}"
                Placement="TopEdgeAlignedRight" VerticalOffset="-8" IsLightDismissEnabled="True">
-          <views:MaterialPickerView DataContext="{Binding PaintPicker}" />
+          <views:MaterialPickerView DataContext="{Binding ActiveWorkspace.PaintPicker}" />
         </Popup>
       </Panel>
 
       <!-- The measure of the active tool, which takes a typed value in its place. -->
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0"
-                  IsVisible="{Binding HasMeasurement}">
-        <TextBlock Classes="label" Text="{Binding MeasurementName}" VerticalAlignment="Center" />
+                  IsVisible="{Binding ActiveWorkspace.HasMeasurement}">
+        <TextBlock Classes="label" Text="{Binding ActiveWorkspace.MeasurementName}" VerticalAlignment="Center" />
         <!-- Filled by the code-behind, so that the measure does not change while a value is typed. -->
         <TextBox x:Name="MeasurementField" Width="110" Height="22" MinHeight="22" Padding="6,0"
                  VerticalContentAlignment="Center"
@@ -42,7 +42,7 @@
 
       <!-- How to move around the 3D view, which has no other hint. -->
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="14" Margin="12,0"
-                  IsVisible="{Binding IsWalking}">
+                  IsVisible="{Binding ActiveWorkspace.IsWalking}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Border Classes="key"><TextBlock Text="W A S D" /></Border>
           <TextBlock Classes="secondary" Text="walk" />
@@ -65,12 +65,12 @@
         </StackPanel>
       </StackPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="14" Margin="12,0"
-                  IsVisible="{Binding !IsWalking}">
+                  IsVisible="{Binding !ActiveWorkspace.IsWalking}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Border Classes="key"><TextBlock Text="Drag" /></Border>
           <TextBlock Classes="secondary" Text="orbit" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsSelecting}">
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ActiveWorkspace.IsSelecting}">
           <Border Classes="key"><TextBlock Text="{OnPlatform Default='Ctrl + drag', macOS='⌘ drag'}" /></Border>
           <TextBlock Classes="secondary" Text="select" />
         </StackPanel>
@@ -86,19 +86,19 @@
 
       <!-- Clipped where the parts on the right begin. -->
       <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
-        <TextBlock Classes="label" Text="PROJECT" IsVisible="{Binding !IsEditingBlock}" />
-        <TextBlock Text="{Binding Summary}" IsVisible="{Binding !IsEditingBlock}" />
+        <TextBlock Classes="label" Text="PROJECT" IsVisible="{Binding !ActiveWorkspace.IsEditingBlock}" />
+        <TextBlock Text="{Binding Summary}" IsVisible="{Binding !ActiveWorkspace.IsEditingBlock}" />
         <!-- The block being edited, in place of the summary of the model. -->
-        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsEditingBlock}">
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ActiveWorkspace.IsEditingBlock}">
           <TextBlock Classes="label" Text="EDITING" />
-          <TextBlock Text="{Binding ContextName}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding ActiveWorkspace.ContextName}" FontWeight="SemiBold" />
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Border Classes="key"><TextBlock Text="Esc" /></Border>
             <TextBlock Classes="secondary" Text="leave" />
           </StackPanel>
         </StackPanel>
         <!-- What the active tool expects next. -->
-        <TextBlock Text="{Binding ToolHint}" />
+        <TextBlock Text="{Binding ActiveWorkspace.ToolHint}" />
         <!-- A click copies it, with its details, to paste it elsewhere. -->
         <TextBlock x:Name="StatusText" Text="{Binding StatusMessage}" Classes="secondary" TextTrimming="CharacterEllipsis"
                    Cursor="Hand" ToolTip.Tip="{Binding StatusDetails, TargetNullValue='Click to copy'}" />

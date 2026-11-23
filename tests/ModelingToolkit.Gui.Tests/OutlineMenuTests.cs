@@ -47,7 +47,7 @@ public sealed class OutlineMenuTests(HeadlessSession headless)
 
             Grid entity = RowOf(node => node.HasEntity);
             Click(entity, MouseButton.Left);
-            string? selected = viewModel.ModelTree.SelectedNode?.Name;
+            string? selected = viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Name;
             Click(entity, MouseButton.Right);
             bool entityMenu = entity.ContextMenu!.IsOpen;
             entity.ContextMenu.Close();
@@ -97,18 +97,18 @@ public sealed class OutlineMenuTests(HeadlessSession headless)
                 Entity Named(string name) => viewModel.Document!.Root.Entities.First(entity => entity.Name == name);
                 foreach (string name in (string[])["Chair", "Table", "Chair", "Table", "Chair"])
                 {
-                    viewModel.ModelTree.SelectCommand.Execute(new List<Entity> { Named(name) });
+                    viewModel.ActiveWorkspace.ModelTree.SelectCommand.Execute(new List<Entity> { Named(name) });
                     Layout();
                 }
                 // The inspector closed, as the walk does, and opened again.
                 viewModel.ToggleInspectorCommand.Execute(null);
                 Layout();
-                viewModel.IsWalking = true;
+                viewModel.ActiveWorkspace.IsWalking = true;
                 Layout();
-                viewModel.IsWalking = false;
+                viewModel.ActiveWorkspace.IsWalking = false;
                 viewModel.ToggleInspectorCommand.Execute(null);
                 Layout();
-                (int, string?, bool) seen = (viewModel.Document!.Attachments.Count, viewModel.Properties.Attached?.Label,
+                (int, string?, bool) seen = (viewModel.Document!.Attachments.Count, viewModel.ActiveWorkspace.Properties.Attached?.Label,
                     viewModel.IsModified);
                 window.Close();
                 return seen;
