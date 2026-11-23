@@ -350,6 +350,31 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         SelectedNode = path is null ? null : Find(path);
     }
 
+    /// <summary>
+    /// Selects the nodes of paths, in place of those selected or after them; the last one is <see cref="SelectedNode"/>.
+    /// None, in place of the others, selects none.
+    /// </summary>
+    public void SelectAll(IReadOnlyList<IReadOnlyList<Entity>> paths, bool add)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        List<ModelNodeViewModel> nodes = [.. paths.Select(Find).OfType<ModelNodeViewModel>()];
+        if (nodes.Count == 0)
+        {
+            if (!add)
+            {
+                SelectedNode = null;
+            }
+            return;
+        }
+        List<ModelNodeViewModel> before = add ? [.. SelectedNodes.OfType<ModelNodeViewModel>()] : [];
+        SelectedNodes.Clear();
+        SelectedNode = nodes[^1];
+        foreach (ModelNodeViewModel node in before.Concat(nodes).Where(node => !SelectedNodes.Contains(node)))
+        {
+            SelectedNodes.Add(node);
+        }
+    }
+
     // The node of a path, opening the nodes above it; null for a path not in the document.
     private ModelNodeViewModel? Find(IReadOnlyList<Entity> path)
     {

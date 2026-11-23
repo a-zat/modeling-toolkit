@@ -69,6 +69,14 @@ public abstract class Tool
     /// <summary>A value typed in the measurement field; whether the tool took it.</summary>
     public virtual bool TypeMeasurement(string text) => false;
 
+    /// <summary>
+    /// Whether a drag in the 3D view goes to the tool, as presses, drags and a release, rather than turning the view.
+    /// </summary>
+    public virtual bool TakesDrags => false;
+
+    /// <summary>Whether the tool works while walking through the model, as the tape measure does.</summary>
+    public virtual bool WorksWhileWalking => false;
+
     public bool IsActive => _host is not null;
 
     /// <summary>The host of the active tool.</summary>

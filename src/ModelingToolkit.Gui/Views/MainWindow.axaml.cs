@@ -61,7 +61,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Source is TextBox || string.IsNullOrEmpty(e.Text) || !(char.IsDigit(e.Text[0]) || e.Text[0] is '.' or ','))
+        if (e.Source is TextBox || string.IsNullOrEmpty(e.Text) || !(char.IsDigit(e.Text[0]) || e.Text[0] is '.' or ',' or '-'))
         {
             return;
         }

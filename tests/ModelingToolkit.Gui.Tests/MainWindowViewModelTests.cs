@@ -546,6 +546,33 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task WhileWalkingTheTapeMeasureStillMeasures()
+    {
+        MainWindowViewModel viewModel = CreateWithKernel();
+        await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
+        WorkspaceViewModel workspace = viewModel.ActiveWorkspace;
+        ToolItemViewModel tape = workspace.Tools.First(item => item.Tool is TapeTool);
+        ToolItemViewModel line = workspace.Tools.First(item => item.Tool is LineTool);
+
+        workspace.IsWalking = true;
+
+        Assert.True(tape.IsAvailable);
+        Assert.False(line.IsAvailable);
+        workspace.ActivateToolCommand.Execute(line);
+        Assert.IsNotType<LineTool>(workspace.ActiveTool);
+        workspace.ActivateToolCommand.Execute(tape);
+        Assert.Same(tape.Tool, workspace.ActiveTool);
+        var down = new PointerRay(new Point3d(5000, 5000, 1000), new Vector3d(0, 0, -1), 1, 0);
+        workspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None, 1,
+            ViewportInputKind.Click, down));
+        Assert.Equal("Click the point to measure to · Esc stops", workspace.ToolHint); // measuring from the point
+
+        viewModel.EscapeCommand.Execute(null); // the measure, not the walk
+        Assert.True(workspace.IsWalking);
+        Assert.StartsWith("Click a point to measure from", workspace.ToolHint, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EscapeBringsWhatTheOutlineShowsInFrontOfTheRestBackAmongIt()
     {
         MainWindowViewModel viewModel = CreateWithKernel();

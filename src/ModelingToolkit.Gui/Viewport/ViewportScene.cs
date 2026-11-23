@@ -334,6 +334,29 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
+    /// The components and meshes of the root that a window of the view holds whole, every placement of their meshes, or,
+    /// when crossing, that it touches; the shapes of the root are taken by their faces and edges (<see cref="ElementsIn"/>).
+    /// </summary>
+    public List<Entity> EntitiesIn(Func<Point3d[], (double X, double Y)[]> project, WindowArea window, bool crossing)
+    {
+        var taken = new Dictionary<Entity, bool>(ReferenceEqualityComparer.Instance);
+        foreach (ViewportInstance instance in _instances)
+        {
+            if (instance.Path is not [var entity, ..] || instance.Path is [BrepEntity] || _meshes[instance.Mesh] is not { } mesh ||
+                crossing && taken.GetValueOrDefault(entity))
+            {
+                continue;
+            }
+            (double X, double Y)[] corners = project([.. mesh.Vertices.Select(instance.Placement.Apply)]);
+            IEnumerable<((double X, double Y) A, (double X, double Y) B, (double X, double Y) C)> triangles =
+                mesh.Triangles.Select(t => (corners[t.A], corners[t.B], corners[t.C]));
+            bool hit = crossing ? triangles.Any(window.Touches) : triangles.All(window.Holds);
+            taken[entity] = crossing ? hit : taken.GetValueOrDefault(entity, true) && hit;
+        }
+        return [.. taken.Where(entry => entry.Value).Select(entry => entry.Key)];
+    }
+
+    /// <summary>
     /// Highlights elements as selected in the viewer that shows the scene, in place of those highlighted before; null
     /// for none. The elements that the scene does not show, as its shapes are being tessellated or no longer have them,
     /// are left out.

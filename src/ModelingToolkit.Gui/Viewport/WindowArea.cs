@@ -67,5 +67,12 @@ internal readonly record struct WindowArea(double Left, double Top, double Right
     }
 }
 
-/// <summary>The faces and edges a window selected, to select in place of the others or, with Shift, after them.</summary>
-public sealed record WindowSelection(IReadOnlyList<Core.Model.ElementReference> Elements, bool Add);
+/// <summary>
+/// The faces and edges a window selected, and the components and meshes, to select in place of the others or, with
+/// Shift, after them.
+/// </summary>
+public sealed record WindowSelection(IReadOnlyList<Core.Model.ElementReference> Elements, bool Add)
+{
+    /// <summary>The components and meshes of the root selected, whole.</summary>
+    public IReadOnlyList<Core.Model.Entity> Entities { get; init; } = [];
+}

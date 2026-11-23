@@ -12,6 +12,8 @@ namespace ModelingToolkit.Core.Editing.Tools;
 public sealed class TapeTool(IGeometryKernel kernel) : DrawingTool(kernel)
 {
     private const string StartHint = "Click a point to measure from, or an edge for a guide parallel to it";
+
+    public override bool WorksWhileWalking => true;
     private const string MeasureHint = "Click the point to measure to · Esc stops";
     private const string GuideHint = "Click where the guide goes or type its distance · Esc stops";
     private const double PreviewReach = 50_000;

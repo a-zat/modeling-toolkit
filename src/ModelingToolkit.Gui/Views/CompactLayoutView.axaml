@@ -10,7 +10,7 @@
   <UserControl.Resources>
     <!-- The 3D view of a workspace, which follows the settings of the window. -->
     <DataTemplate x:Key="WorkspaceView" DataType="vm:WorkspaceViewModel">
-      <viewport:ViewportView IsVisible="{Binding IsActive}" Root="{Binding Root}"
+      <viewport:ViewportView IsVisible="{Binding IsActive}" Root="{Binding Root}" TakesDrags="{Binding ToolTakesDrags}"
                              Selection="{Binding EmphasizedPath}"
                              InputCommand="{Binding ViewInputCommand}"
                              IsWindowSelectionEnabled="{Binding IsSelecting}"
@@ -73,10 +73,6 @@
               <Button Classes="tool" Command="{Binding RedoCommand}" ToolTip.Tip="{Binding RedoTip}"
                       ToolTip.ShowOnDisabled="True">
                 <PathIcon Data="{StaticResource Icon.ArrowRedo}" />
-              </Button>
-              <Button Classes="tool" Command="{Binding DeleteCommand}" ToolTip.ShowOnDisabled="True"
-                      ToolTip.Tip="{OnPlatform Default='Delete (Del)', macOS='Delete (⌫)'}">
-                <PathIcon Data="{StaticResource Icon.Delete}" />
               </Button>
             </StackPanel>
           </Border>
@@ -161,11 +157,11 @@
     <Grid x:Name="Panels" ColumnDefinitions="Auto,*,Auto,300">
       <!-- The tools of the 3D view, beside it: controls cannot float over its native view. -->
       <Border Grid.Column="0" Classes="toolColumn">
-        <ItemsControl ItemsSource="{Binding ActiveWorkspace.Tools}" IsEnabled="{Binding ActiveWorkspace.IsEditable}">
+        <ItemsControl ItemsSource="{Binding ActiveWorkspace.Tools}">
           <ItemsControl.ItemTemplate>
             <DataTemplate DataType="vm:ToolItemViewModel">
               <!-- A button rather than a toggle, which would turn itself off when clicked while its tool stays on. -->
-              <Button Classes="tool" Classes.active="{Binding IsActive}"
+              <Button Classes="tool" Classes.active="{Binding IsActive}" IsEnabled="{Binding IsAvailable}"
                       Command="{Binding $parent[ItemsControl].((vm:MainWindowViewModel)DataContext).ActiveWorkspace.ActivateToolCommand}"
                       CommandParameter="{Binding}" ToolTip.Tip="{Binding Name}">
                 <PathIcon Data="{Binding Icon, Converter={x:Static views:ResourceConverter.Instance}}" />

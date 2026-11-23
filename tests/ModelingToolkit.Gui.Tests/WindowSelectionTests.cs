@@ -45,6 +45,26 @@ public sealed class WindowSelectionTests
     }
 
     [Fact]
+    public void Components_and_meshes_are_taken_whole_when_held_or_when_touched()
+    {
+        static MeshEntity Square(double x) => new(
+            [new(x, 0, 0), new(x + 100, 0, 0), new(x + 100, 100, 0), new(x, 100, 0)], [new(0, 1, 2), new(0, 2, 3)]);
+        var document = new Document();
+        var part = new Block("Part") { Entities = { Square(0) } };
+        document.Blocks.Add(part);
+        var component = new BlockReference(part, Transform.Identity);
+        MeshEntity loose = Square(200);
+        document.Root.Entities.Add(component);
+        document.Root.Entities.Add(loose);
+        var scene = ViewportScene.Of(document.Root);
+
+        Assert.Equal([component, loose], scene.EntitiesIn(FromAbove, new WindowArea(-10, -10, 310, 110), crossing: false));
+        Assert.Equal([component], scene.EntitiesIn(FromAbove, new WindowArea(-10, -10, 250, 110), crossing: false));
+        Assert.Equal([component, loose], scene.EntitiesIn(FromAbove, new WindowArea(-10, -10, 250, 110), crossing: true));
+        Assert.Empty(scene.EntitiesIn(FromAbove, new WindowArea(50, -10, 250, 110), crossing: false));
+    }
+
+    [Fact]
     public void Elements_are_selected_in_place_of_the_others_or_after_them()
     {
         var box = new BrepEntity(_kernel, _kernel.MakeBox(100, 100, 100));

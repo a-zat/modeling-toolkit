@@ -36,6 +36,19 @@ public sealed class ViewportView : Border, IViewCamera
     public static readonly StyledProperty<Block?> RootProperty =
         AvaloniaProperty.Register<ViewportView, Block?>(nameof(Root));
 
+    /// <summary>Whether a drag with the left button goes to the active tool, as with the eraser, rather than turning the view.</summary>
+    public static readonly StyledProperty<bool> TakesDragsProperty =
+        AvaloniaProperty.Register<ViewportView, bool>(nameof(TakesDrags));
+
+    /// <summary>The handle of a drag that goes to the tool, as <see cref="TakesDrags"/> asks.</summary>
+    public const int ToolDrag = -2;
+
+    public bool TakesDrags
+    {
+        get => GetValue(TakesDragsProperty);
+        set => SetValue(TakesDragsProperty, value);
+    }
+
     public static readonly StyledProperty<IReadOnlyList<Entity>?> SelectionProperty =
         AvaloniaProperty.Register<ViewportView, IReadOnlyList<Entity>?>(nameof(Selection));
 
@@ -633,6 +646,14 @@ public sealed class ViewportView : Border, IViewCamera
         }
         _clickCount = e.ClickCount;
         _rightFrom = e.GetCurrentPoint(this).Properties.IsRightButtonPressed ? e.GetPosition(_host) : null;
+        if (TakesDrags && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            // The viewer does not turn the view: the drag goes to the tool, as that of a handle.
+            _grabbed = ToolDrag;
+            e.Pointer.Capture(this);
+            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Press, Handle = ToolDrag });
+            return;
+        }
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && HandleAt(e.GetPosition(_host)) is { } handle)
         {
             // The viewer does not turn the view: the handle is dragged.
@@ -786,8 +807,12 @@ public sealed class ViewportView : Border, IViewCamera
             if (_shownScene is { } scene && WindowSelectCommand is { } command &&
                 (Math.Abs(end.X - start.X) > 2 || Math.Abs(end.Y - start.Y) > 2))
             {
-                var selection = new WindowSelection(
-                    scene.ElementsIn(viewer.Project, WindowArea.Between(start, end), end.X < start.X), add);
+                WindowArea window = WindowArea.Between(start, end);
+                bool crossing = end.X < start.X;
+                var selection = new WindowSelection(scene.ElementsIn(viewer.Project, window, crossing), add)
+                {
+                    Entities = scene.EntitiesIn(viewer.Project, window, crossing),
+                };
                 if (command.CanExecute(selection))
                 {
                     command.Execute(selection);

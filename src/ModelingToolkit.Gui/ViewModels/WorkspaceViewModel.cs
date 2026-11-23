@@ -51,6 +51,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             [
                 new ToolItemViewModel(new SelectTool(kernel), "Icon.Select") { IsActive = true },
                 Interact(),
+                new ToolItemViewModel(new EraserTool(), "Icon.Eraser"),
                 new ToolItemViewModel(new LineTool(kernel), "Icon.Line"),
                 new ToolItemViewModel(new RectangleTool(kernel), "Icon.Rectangle"),
                 new ToolItemViewModel(new CircleTool(kernel), "Icon.Circle"),
@@ -352,7 +353,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// <summary>Whether the select tool is active, with which a drag holding Command selects in a window.</summary>
     public bool IsSelecting => ActiveTool is SelectTool;
 
-    /// <summary>Selects the faces and edges of a window, in place of the selection or after it.</summary>
+    /// <summary>
+    /// Selects the faces and edges of a window, and its components and meshes, in place of the selection or after it.
+    /// </summary>
     [RelayCommand]
     private void WindowSelect(WindowSelection selection)
     {
@@ -360,7 +363,16 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             return;
         }
-        ModelTree.SelectedNode = null;
+        _selectingInView = true;
+        try
+        {
+            ModelTree.SelectAll([.. selection.Entities.Select(entity => (IReadOnlyList<Entity>)[entity])], selection.Add);
+        }
+        finally
+        {
+            _selectingInView = false;
+        }
+        // After the nodes, whose selection clears the elements.
         Elements.Select(selection.Elements, selection.Add);
     }
 
@@ -647,7 +659,24 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public Tool ActiveTool => Tools.Single(item => item.IsActive).Tool;
 
     /// <summary>What the active tool expects next.</summary>
-    public string ToolHint => ActiveTool.IsActive && IsEditable ? ActiveTool.Hint : string.Empty;
+    public string ToolHint => ActiveTool.IsActive && CanUse(ActiveTool) ? ActiveTool.Hint : string.Empty;
+
+    /// <summary>Whether a tool takes the input of the 3D view now: any while the model is edited, some while walking.</summary>
+    public bool CanUse(Tool tool) => IsEditable || IsWalking && !_shell.IsRendered && tool.WorksWhileWalking;
+
+    /// <summary>Whether a drag in the 3D view goes to the active tool rather than turning the view.</summary>
+    public bool ToolTakesDrags => ActiveTool.TakesDrags && CanUse(ActiveTool);
+
+    // Which tools can be chosen, as the walk and the display mode allow.
+    private void UpdateAvailability()
+    {
+        foreach (ToolItemViewModel item in Tools)
+        {
+            item.IsAvailable = CanUse(item.Tool);
+        }
+        OnPropertyChanged(nameof(ToolTakesDrags));
+        OnPropertyChanged(nameof(ToolHint));
+    }
 
     /// <summary>
     /// Passes from the move tool to the rotate tool or back, the point the selection was taken by kept, to turn around
@@ -675,7 +704,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     private void ActivateTool(ToolItemViewModel item)
     {
         Tool previous = ActiveTool;
-        if (ReferenceEquals(item.Tool, previous) || !IsEditable)
+        if (ReferenceEquals(item.Tool, previous) || !CanUse(item.Tool))
         {
             return;
         }
@@ -696,6 +725,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(ActiveTool));
         OnPropertyChanged(nameof(IsPainting));
         OnPropertyChanged(nameof(IsSelecting));
+        OnPropertyChanged(nameof(ToolTakesDrags));
         OnPropertyChanged(nameof(ToolHint));
         OnToolMeasurementChanged(this, EventArgs.Empty);
         ShowOverlay();
@@ -728,7 +758,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private void TypeMeasurement(string? text)
     {
-        if (ActiveTool.IsActive && !_shell.IsBusy && IsEditable && !ActiveTool.TypeMeasurement(text ?? string.Empty))
+        if (ActiveTool.IsActive && !_shell.IsBusy && CanUse(ActiveTool) && !ActiveTool.TypeMeasurement(text ?? string.Empty))
         {
             _shell.StatusMessage = $"\"{text}\" is not a measure that the {ActiveTool.Name.ToLowerInvariant()} tool takes now.";
             OnToolMeasurementChanged(this, EventArgs.Empty); // shows the measure again
@@ -742,7 +772,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// <summary>Passes a key of the 3D view, such as an arrow that locks an axis, to the active tool.</summary>
     public void PressToolKey(ToolKey key)
     {
-        if (ActiveTool.IsActive && !_shell.IsBusy && IsEditable)
+        if (ActiveTool.IsActive && !_shell.IsBusy && CanUse(ActiveTool))
         {
             ActiveTool.Key(key, ToolModifiers.None);
         }
@@ -784,7 +814,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             }
             return;
         }
-        if (IsWalking || _shell.IsRendered)
+        // While walking, a click uses what is clicked, unless the tool works while walking.
+        if ((IsWalking || _shell.IsRendered) && !(IsWalking && CanUse(ActiveTool)))
         {
             if (input.Kind != ViewportInputKind.Click || _shell.IsBusy)
             {
@@ -860,6 +891,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             _placingAnchor = null;
             _shell.StatusMessage = string.Empty;
+            return;
+        }
+        // While walking, a tool that works then drops what it was doing first.
+        if (IsWalking && ActiveTool is { IsActive: true, WorksWhileWalking: true } measuring &&
+            measuring.Key(ToolKey.Escape, ToolModifiers.None))
+        {
             return;
         }
         if (Seat is not null)
@@ -1094,6 +1131,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             _shell.StatusMessage = $"The selection could not be erased: {exception.Message}";
         }
+        // A window may have taken components and meshes with the faces and edges.
+        if (ModelTree.SelectedNode is { Entity: not null } node)
+        {
+            ModelTree.DeleteCommand.Execute(node);
+        }
     }
 
     /// <summary>The camera of the 3D view, provided by the layout that shows it.</summary>
@@ -1123,6 +1165,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     private void OnDisplayModeChanged()
     {
         OnPropertyChanged(nameof(IsEditable));
+        UpdateAvailability();
         OnPropertyChanged(nameof(ToolHint));
         OnPropertyChanged(nameof(EmphasizedPath));
         OnPropertyChanged(nameof(ShownElements));
@@ -1159,6 +1202,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             Seat = null;
         }
         UpdateBeacons();
+        UpdateAvailability();
     }
 
     /// <summary>The point of view taken while walking, as sitting on a chair; null while walking on the floor.</summary>

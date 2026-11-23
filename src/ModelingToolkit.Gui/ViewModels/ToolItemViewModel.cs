@@ -16,4 +16,8 @@ public sealed partial class ToolItemViewModel(Tool tool, string icon) : Observab
     /// <summary>Whether the tool is the one the 3D view uses.</summary>
     [ObservableProperty]
     public partial bool IsActive { get; set; }
+
+    /// <summary>Whether the tool can be used now: any tool while the model is edited, those that work while walking then.</summary>
+    [ObservableProperty]
+    public partial bool IsAvailable { get; set; } = true;
 }
