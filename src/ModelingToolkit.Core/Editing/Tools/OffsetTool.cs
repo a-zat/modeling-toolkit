@@ -113,7 +113,7 @@ public sealed class OffsetTool(IGeometryKernel kernel) : DrawingTool(kernel)
     }
 
     // Whether a point of the plane is inside the outline: the segments that a ray along the plane crosses, an odd count.
-    private bool Inside(FlatFace face, Point3d point)
+    private static bool Inside(FlatFace face, Point3d point)
     {
         (Vector3d u, Vector3d v) = AxesOf(face.Plane);
         (double X, double Y) Flat(Point3d p) => ((p - point).Dot(u), (p - point).Dot(v));

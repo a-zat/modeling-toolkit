@@ -39,13 +39,8 @@ public sealed class SimplifyTool(Action<IReadOnlyList<Entity>> open) : Tool
     }
 
     // The path to the reference or the mesh of the block being edited under the pointer; null for none.
-    private IReadOnlyList<Entity>? Target(ToolPick pick)
+    private static IReadOnlyList<Entity>? Target(ToolPick pick)
     {
-        if (pick.Path is not { Count: > 0 } path || Host.Context.Within(path) is not { Count: > 0 } within ||
-            within[0] is not (BlockReference or MeshEntity))
-        {
-            return null;
-        }
-        return [.. path.Take(path.Count - within.Count + 1)];
+        return pick.Path is [var entity, ..] && entity is BlockReference or MeshEntity ? [entity] : null;
     }
 }

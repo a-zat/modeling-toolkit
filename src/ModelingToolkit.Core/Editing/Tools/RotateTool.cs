@@ -103,8 +103,7 @@ public sealed class RotateTool(IGeometryKernel kernel) : TransformTool(kernel)
         }
         if (_centre is null && key is ToolKey.Right or ToolKey.Left or ToolKey.Up)
         {
-            Vector3d axis = Host.Context.Placement.ApplyVector(
-                key == ToolKey.Right ? Vector3d.UnitX : key == ToolKey.Left ? Vector3d.UnitY : Vector3d.UnitZ).Normalized();
+            Vector3d axis = key == ToolKey.Right ? Vector3d.UnitX : key == ToolKey.Left ? Vector3d.UnitY : Vector3d.UnitZ;
             _axis = _axis is { } chosen && (chosen - axis).Length < 1e-9 ? null : axis;
             return true;
         }
@@ -147,7 +146,7 @@ public sealed class RotateTool(IGeometryKernel kernel) : TransformTool(kernel)
         {
             return;
         }
-        double? heading = Target is { } target ? Heading(target, TargetPlacement, _plane.Normal) : null;
+        double? heading = Target is { } target ? Heading(target, Transform.Identity, _plane.Normal) : null;
         _angle = Snap(Math.Atan2(from.Cross(to).Dot(_plane.Normal), from.Dot(to)) * 180 / Math.PI, heading) * Math.PI / 180;
     }
 
@@ -213,7 +212,7 @@ public sealed class RotateTool(IGeometryKernel kernel) : TransformTool(kernel)
         // face of the box of the selection taken.
         Vector3d normal = _axis ?? (_onFace || point.Kind == InferenceKind.Centre
             ? PlaneAt(point).Normal
-            : Host.Context.Placement.ApplyVector(Vector3d.UnitZ).Normalized());
+            : Vector3d.UnitZ);
         return new Plane(normal, normal.Dot(point.Point - Point3d.Origin));
     }
 

@@ -33,13 +33,13 @@ public sealed class WindowSelectionTests
         document.Root.Entities.Add(box);
         var scene = ViewportScene.Of(document.Root);
 
-        List<ElementReference> all = scene.ElementsIn([], FromAbove, new WindowArea(-10, -10, 110, 110), crossing: false);
+        List<ElementReference> all = scene.ElementsIn(FromAbove, new WindowArea(-10, -10, 110, 110), crossing: false);
         Assert.Equal(6, all.Count(element => element.Kind == ElementKind.Face));
         Assert.Equal(12, all.Count(element => element.Kind == ElementKind.Edge));
 
-        Assert.Single(scene.ElementsIn([], FromAbove, new WindowArea(-10, -10, 50, 110), crossing: false),
+        Assert.Single(scene.ElementsIn(FromAbove, new WindowArea(-10, -10, 50, 110), crossing: false),
             element => element.Kind == ElementKind.Face); // the side at x = 0, seen edge on
-        List<ElementReference> touched = scene.ElementsIn([], FromAbove, new WindowArea(-10, -10, 50, 110), crossing: true);
+        List<ElementReference> touched = scene.ElementsIn(FromAbove, new WindowArea(-10, -10, 50, 110), crossing: true);
         Assert.Equal(5, touched.Count(element => element.Kind == ElementKind.Face)); // all but the side at x = 100
         Assert.Equal(8, touched.Count(element => element.Kind == ElementKind.Edge));
     }

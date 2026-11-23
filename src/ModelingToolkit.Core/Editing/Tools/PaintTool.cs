@@ -34,22 +34,22 @@ public sealed class PaintTool : Tool
     {
         ArgumentNullException.ThrowIfNull(input);
         IToolHost host = Host;
-        if (input.Pick.Path is not { } path || host.Context.Within(path) is not { Count: > 0 } within)
+        if (input.Pick.Path is not { Count: > 0 } path)
         {
             return;
         }
-        IEditCommand? paint = within[0] switch
+        IEditCommand? paint = path[0] switch
         {
-            BrepEntity shape when within.Count == 1 && input.Pick.Element is { Kind: ElementKind.Face } face =>
+            BrepEntity shape when path.Count == 1 && input.Pick.Element is { Kind: ElementKind.Face } face =>
                 new PaintFacesCommand(shape, input.Modifiers.HasFlag(ToolModifiers.Shift)
                     ? Enumerable.Range(0, shape.Kernel.CountElements(shape.Shape).Faces)
                     : [face.Index], Material),
-            MeshEntity mesh when within.Count == 1 => new SetMeshMaterialCommand(mesh, Material),
+            MeshEntity mesh when path.Count == 1 => new SetMeshMaterialCommand(mesh, Material),
             _ => null,
         };
         if (paint is null)
         {
-            host.Report("Double-click a block to enter it and paint its faces.");
+            host.Report("Double-click a component to open its block and paint its faces.");
             return;
         }
         Document? document = host.Context.Block.Document;

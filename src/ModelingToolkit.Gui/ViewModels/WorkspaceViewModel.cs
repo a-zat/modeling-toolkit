@@ -38,18 +38,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             [.. ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Select(node => node.Entity).OfType<Entity>()];
         ModelTree.SelectedNodes.CollectionChanged += (_, _) => ShowProperties(refresh: true);
         Pose = Animations.Pose;
-        Animations.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(AnimationsViewModel.Pose))
-            {
-                UpdatePose();
-                UpdateBeacons();
-            }
-        };
+        Animations.PropertyChanged += OnAnimationsChanged;
         Properties.Picker.ChooseImage = () => shell.FileDialogs?.OpenAsync(
             "Choose an image for the material", [new FileType("Images", [".png", ".jpg", ".jpeg", ".webp"])])
             ?? Task.FromResult<string?>(null);
-        ModelTree.EnterCommand = EnterNodeCommand;
+        ModelTree.OpenCommand = OpenNodeCommand;
         _toolHost = new ToolHost(this);
         Tools = kernel is null
             ? [new ToolItemViewModel(new SelectTool(), "Icon.Select") { IsActive = true }, Interact()]
@@ -85,11 +78,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(ModelTreeViewModel.SelectedNode))
             {
-                // A node and elements are not selected together; a node outside the context leaves it.
-                if (ModelTree.SelectedNode is { } node)
+                // A node and elements are not selected together.
+                if (ModelTree.SelectedNode is not null)
                 {
                     Elements?.Clear();
-                    LeaveTo(node.Path);
                 }
                 SelectedInView = _selectingInView && ModelTree.SelectedNode is not null;
                 ShowProperties();
@@ -158,46 +150,31 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             throw new ArgumentException("The root is not a block of the document.", nameof(root));
         }
-        if (Session is not null)
-        {
-            Session.Changed -= OnSessionChanged;
-        }
-        if (Document is not null)
-        {
-            Document.Changed -= OnDocumentEdited;
-        }
+        Detach();
         Session = session;
         if (PaintTool is { } paint)
         {
             paint.Material = null; // a material of the document closed
-        }
-        if (Elements is not null)
-        {
-            Elements.Changed -= OnElementsChanged;
-            Elements.Dispose();
-        }
-        if (Context is not null)
-        {
-            Context.Changed -= OnContextChanged;
-            Context.Dispose(); // it follows the document closed no more
         }
         // Before the properties, which show the elements that remain after a change.
         Elements = new ElementSelection(document, root);
         Elements.Changed += OnElementsChanged;
         SelectedElements = [];
         Context = new EditContext(document, root);
-        Context.Changed += OnContextChanged;
-        _lastHover = null; // of the previous document
-        OnContextChanged(this, EventArgs.Empty);
+        Context.Removed += OnRootRemoved;
+        ShowOverlay();
         // The tool starts again on the new document.
         ActiveTool.Deactivate();
-        ActiveTool.Activate(_toolHost);
+        if (IsActive && !_shell.IsRendered)
+        {
+            ActiveTool.Activate(_toolHost);
+        }
         OnPropertyChanged(nameof(ToolHint));
         OnToolMeasurementChanged(this, EventArgs.Empty);
 
         IsWalking = false; // the view turns to the new document
         IsPlacingWalk = false;
-        Properties.Know(document, statistics);
+        Properties.Know(document, root, statistics);
         _viewPoints = null;
         // The changes of the document are those that subscribed before, the model tree first, already know.
         ModelTree.Show(root);
@@ -207,11 +184,91 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         ShowProperties(); // of the model, nothing being selected
         Document = document;
         Root = root;
+        OnPropertyChanged(nameof(Title));
         UpdateBeacons();
+    }
+
+    /// <summary>The name of the root, which its tab shows.</summary>
+    public string Title => Root?.Name ?? string.Empty;
+
+    /// <summary>Whether the tab can be closed: that of a block, not that of the model, which stays.</summary>
+    public bool CanClose => Root is not null && !ReferenceEquals(Root, Document?.Root);
+
+    /// <summary>The window, whose settings the 3D view of the workspace follows.</summary>
+    public MainWindowViewModel Shell => _shell;
+
+    /// <summary>Whether the workspace is the one the window shows, whose tool takes the input of its 3D view.</summary>
+    [ObservableProperty]
+    public partial bool IsActive { get; internal set; }
+
+    // The tool of a workspace left stops, what it was doing dropped as by Escape, and starts again when it is shown.
+    partial void OnIsActiveChanged(bool value)
+    {
+        if (!value)
+        {
+            ActiveTool.Deactivate();
+            IsPlacingWalk = false;
+        }
+        else if (Session is not null && !_shell.IsRendered && !ActiveTool.IsActive)
+        {
+            ActiveTool.Activate(_toolHost);
+        }
+        OnPropertyChanged(nameof(ToolHint));
+        OnToolMeasurementChanged(this, EventArgs.Empty);
+    }
+
+    /// <summary>Stops following the document, its session and the window: the workspace is closed.</summary>
+    internal void Close()
+    {
+        IsActive = false;
+        Detach();
+        Session = null;
+        Context = null;
+        Elements = null;
+        ModelTree.Show(null);
+        Layers.Show(null);
+        Animations.PropertyChanged -= OnAnimationsChanged;
+        _shell.PropertyChanged -= OnShellChanged;
+    }
+
+    // From the document shown before.
+    private void Detach()
+    {
+        if (Session is not null)
+        {
+            Session.Changed -= OnSessionChanged;
+        }
+        if (Document is not null)
+        {
+            Document.Changed -= OnDocumentEdited;
+        }
+        if (Elements is not null)
+        {
+            Elements.Changed -= OnElementsChanged;
+            Elements.Dispose();
+        }
+        if (Context is not null)
+        {
+            Context.Removed -= OnRootRemoved;
+            Context.Dispose();
+        }
+    }
+
+    private void OnAnimationsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AnimationsViewModel.Pose))
+        {
+            UpdatePose();
+            UpdateBeacons();
+        }
     }
 
     private void OnDocumentEdited(object? sender, DocumentChange change)
     {
+        if (change is PropertyChanged { Target: Block renamed } && ReferenceEquals(renamed, Root))
+        {
+            OnPropertyChanged(nameof(Title));
+        }
         ShowProperties(refresh: true);
         ShowOverlay(); // the box of the selection, moved
         _viewPoints = null;
@@ -249,9 +306,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>Whether the select tool is active, with which a drag holding Command selects in a window.</summary>
     public bool IsSelecting => ActiveTool is SelectTool;
-
-    /// <summary>The references to the block being edited; empty for the model.</summary>
-    public IReadOnlyList<Entity> EditPath => Context?.Path ?? [];
 
     /// <summary>Selects the faces and edges of a window, in place of the selection or after it.</summary>
     [RelayCommand]
@@ -293,16 +347,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public EditContext? Context { get; private set; }
 
     /// <summary>Whether a block is being edited rather than the model.</summary>
-    public bool IsEditingBlock => Context is { IsAtRoot: false };
-
     /// <summary>
-    /// The entities that the 3D view shows in front of the rest, which it fades: the node selected, or else the reference
-    /// whose block is being edited; null for none.
+    /// The entities that the 3D view shows in front of the rest, which it fades: the node selected in the outline; null
+    /// for none.
     /// </summary>
-    public IReadOnlyList<Entity>? EmphasizedPath => IsLookOnly
-        ? null
-        : (FramedByBox ? null : ModelTree.SelectedNode?.Path) ??
-          (Context is { IsAtRoot: false } context ? context.Path : null);
+    public IReadOnlyList<Entity>? EmphasizedPath => IsLookOnly || FramedByBox ? null : ModelTree.SelectedNode?.Path;
 
     // Whether the node selected in the 3D view is a component, which it frames by its box and handles; a
     // mesh or a shape that was picked is shown in front of the rest instead, as one selected in the outline is.
@@ -316,11 +365,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     public bool SelectedInView { get; private set; }
 
     private bool _selectingInView;
-
-    /// <summary>The references entered, by name, from the model: "Car › Front wheel".</summary>
-    public string ContextName => Context is null
-        ? string.Empty
-        : string.Join(" › ", Context.Path.Select(reference => reference.Name ?? reference.Block.Name));
 
     /// <summary>
     /// The menu of a right click in the 3D view, for what is under the pointer: what is clicked in the block being
@@ -336,48 +380,43 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             return actions;
         }
         bool editable = IsEditable;
-        if (pick.Path is { Count: > 0 } path && editable && Context is { } context)
+        if (pick.Path is [{ } entity, ..] path && editable)
         {
-            IReadOnlyList<Entity> within = LeaveTo(path);
-            if (within.Count > 0)
+            IReadOnlyList<Entity> target = [entity];
+            _selectingInView = true;
+            try
             {
-                IReadOnlyList<Entity> target = [.. path.Take(path.Count - within.Count + 1)];
-                _selectingInView = true;
-                try
-                {
-                    ModelTree.SelectCommand.Execute(target);
-                }
-                finally
-                {
-                    _selectingInView = false;
-                }
-                SelectedInView = ModelTree.SelectedNode is not null;
-                ShowOverlay();
-                Entity entity = target[^1];
-                if (entity is BlockReference && ModelTree.SelectedNode is { } node)
-                {
-                    actions.Add(new("Edit block", EnterNodeCommand, node));
-                }
-                if (Animations.CanToggleAt(path, pick.Point))
-                {
-                    actions.Add(new("Interact", ToggleAtCommand, path));
-                }
-                actions.Add(ContextAction.Separator);
-                foreach (ToolItemViewModel tool in Tools.Where(item => item.Tool is MoveTool or RotateTool or ScaleTool))
-                {
-                    actions.Add(new(tool.Name, ActivateToolCommand, tool));
-                }
-                if (SimplifiedComponent.MeshesOf(entity).Count > 0)
-                {
-                    actions.Add(new("Simplify…", SimplifyAtCommand, target));
-                }
-                actions.Add(ContextAction.Separator);
-                actions.Add(new("Hide", ModelTree.ToggleVisibleCommand, ModelTree.SelectedNode));
-                actions.Add(new("Copy", _shell.CopyCommand, Gesture: "⌘C"));
-                actions.Add(new("Cut", _shell.CutCommand, Gesture: "⌘X"));
-                actions.Add(new("Delete", _shell.DeleteCommand, Gesture: "⌫"));
-                actions.Add(ContextAction.Separator);
+                ModelTree.SelectCommand.Execute(target);
             }
+            finally
+            {
+                _selectingInView = false;
+            }
+            SelectedInView = ModelTree.SelectedNode is not null;
+            ShowOverlay();
+            if (entity is BlockReference && ModelTree.SelectedNode is { } node)
+            {
+                actions.Add(new("Open block", OpenNodeCommand, node));
+            }
+            if (Animations.CanToggleAt(path, pick.Point))
+            {
+                actions.Add(new("Interact", ToggleAtCommand, path));
+            }
+            actions.Add(ContextAction.Separator);
+            foreach (ToolItemViewModel tool in Tools.Where(item => item.Tool is MoveTool or RotateTool or ScaleTool))
+            {
+                actions.Add(new(tool.Name, ActivateToolCommand, tool));
+            }
+            if (SimplifiedComponent.MeshesOf(entity).Count > 0)
+            {
+                actions.Add(new("Simplify…", SimplifyAtCommand, target));
+            }
+            actions.Add(ContextAction.Separator);
+            actions.Add(new("Hide", ModelTree.ToggleVisibleCommand, ModelTree.SelectedNode));
+            actions.Add(new("Copy", _shell.CopyCommand, Gesture: "⌘C"));
+            actions.Add(new("Cut", _shell.CutCommand, Gesture: "⌘X"));
+            actions.Add(new("Delete", _shell.DeleteCommand, Gesture: "⌫"));
+            actions.Add(ContextAction.Separator);
         }
         else if (pick.Path is { Count: > 0 } walked && Animations.CanToggleAt(walked, pick.Point))
         {
@@ -387,10 +426,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (editable && _shell.CanPaste)
         {
             actions.Add(new("Paste", _shell.PasteCommand, Gesture: "⌘V"));
-        }
-        if (Context is { IsAtRoot: false })
-        {
-            actions.Add(new("Leave block", LeaveContextCommand, Gesture: "Esc"));
         }
         actions.Add(new("Fit all", _shell.FitAllCommand));
         if (editable)
@@ -609,7 +644,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
         item.Tool.HintChanged += OnToolHintChanged;
         item.Tool.MeasurementChanged += OnToolMeasurementChanged;
-        if (Session is not null)
+        if (Session is not null && IsActive)
         {
             item.Tool.Activate(_toolHost);
         }
@@ -748,7 +783,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         switch (input.Kind)
         {
             case ViewportInputKind.Hover:
-                _lastHover = toolInput;
                 tool.Hover(toolInput);
                 // The handles of the face pointed at.
                 if (tool is SelectTool { Face: var face } && face != _shownFace)
@@ -805,9 +839,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             SelectedInView = true;
             OnPropertyChanged(nameof(EmphasizedPath));
             ShowOverlay();
-            return;
         }
-        LeaveContext();
     }
 
     private static ToolModifiers ToToolModifiers(KeyModifiers modifiers) =>
@@ -817,7 +849,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         (modifiers.HasFlag(KeyModifiers.Meta) ? ToolModifiers.Meta : ToolModifiers.None);
 
     private readonly ToolHost _toolHost;
-    private ToolInput? _lastHover; // what is under the pointer, for the tool to look at again when the context changes
 
     // What the tools work on: the open document, and the selection, whose entity is the node of the model tree.
     private sealed class ToolHost(WorkspaceViewModel owner) : IToolHost
@@ -857,6 +888,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
 
         public void Report(string message) => owner._shell.StatusMessage = message;
+
+        public void Open(BlockReference reference) => owner._shell.Open(reference.Block, owner.TrailTo([reference]));
     }
 
     private (BlockReference Reference, Transform Transform)? _toolPose; // as a tool shows it while moving it
@@ -887,69 +920,27 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Pose = pose;
     }
 
-    // Leaves the context until it holds the path of entities, and gives the path from the block being edited.
-    private IReadOnlyList<Entity> LeaveTo(IReadOnlyList<Entity> path)
-    {
-        if (Context is null)
-        {
-            return path;
-        }
-        while (true)
-        {
-            if (Context.Within(path) is { } within)
-            {
-                return within;
-            }
-            if (Context.IsAtRoot)
-            {
-                return []; // the model node
-            }
-            Context.Leave();
-        }
-    }
-
-    /// <summary>Edits the block of the reference of a node of the model tree, from the model.</summary>
+    /// <summary>Opens the block of the component of a node of the outline, in a workspace of its own.</summary>
     [RelayCommand]
-    private void EnterNode(ModelNodeViewModel? node)
+    private void OpenNode(ModelNodeViewModel? node)
     {
-        if (Context is not { } context || node?.Entity is not BlockReference || _shell.IsBusy)
+        if (node?.Entity is BlockReference reference && !_shell.IsBusy)
         {
-            return;
-        }
-
-        ModelTree.SelectedNode = null;
-        context.LeaveAll();
-        foreach (Entity entity in node.Path)
-        {
-            context.Enter((BlockReference)entity);
+            _shell.Open(reference.Block, TrailTo(node.Path));
         }
     }
 
-    /// <summary>Goes back to the block the one being edited was entered from.</summary>
-    [RelayCommand]
-    private void LeaveContext()
-    {
-        if (Context is { IsAtRoot: false } context)
-        {
-            ModelTree.SelectedNode = null;
-            context.Leave();
-        }
-    }
+    /// <summary>Where the workspace was opened from, by name, for the label of its tab: "Model › Room › Table".</summary>
+    public string Trail { get; internal set; } = string.Empty;
 
-    private void OnContextChanged(object? sender, EventArgs e)
-    {
-        Elements?.Clear();
-        ShowOverlay();
-        ModelTree.ShowContext(Context?.Path ?? []);
-        if (_lastHover is { } hover && ActiveTool.IsActive)
-        {
-            ActiveTool.Hover(hover);
-        }
-        OnPropertyChanged(nameof(IsEditingBlock));
-        OnPropertyChanged(nameof(ContextName));
-        OnPropertyChanged(nameof(EditPath));
-        OnPropertyChanged(nameof(EmphasizedPath));
-    }
+    // The trail of a workspace opened from this one, on the component at the end of a path from its root.
+    private string TrailTo(IEnumerable<Entity> path) => string.Join(" › ", path.OfType<BlockReference>()
+        .Select(reference => reference.Name ?? reference.Block.Name).Prepend(Trail.Length > 0 ? Trail : Title));
+
+    /// <summary>Raised when the root is taken away from the document, as by the undo of what added it.</summary>
+    public event EventHandler? RootRemoved;
+
+    private void OnRootRemoved(object? sender, EventArgs e) => RootRemoved?.Invoke(this, EventArgs.Empty);
 
     private void OnElementsChanged(object? sender, EventArgs e)
     {
@@ -1005,14 +996,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// </summary>
     internal bool PlaceAdded(Entity added, IEditCommand command)
     {
-        _toolHost.SelectEntity([.. Context!.Path, added]);
+        _toolHost.SelectEntity([added]);
         if (!IsEditable || Tools.FirstOrDefault(item => item.Tool is SelectTool) is not { } select)
         {
             return false;
         }
         ActivateTool(select);
         Point3d anchor = PlacingPoint(added);
-        return ((SelectTool)select.Tool).Place(Context.Placement.Apply(anchor), () =>
+        return ((SelectTool)select.Tool).Place(anchor, () =>
         {
             if (Session is { CanUndo: true } session && session.UndoName == command.Name && added.Owner is not null)
             {
@@ -1091,7 +1082,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             ActiveTool.Deactivate();
             Overlay = ViewOverlay.Empty;
         }
-        else if (Session is not null && !ActiveTool.IsActive)
+        else if (Session is not null && IsActive && !ActiveTool.IsActive)
         {
             ActiveTool.Activate(_toolHost);
         }
@@ -1297,9 +1288,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     // What the tool shows, with the guides of the block being edited.
     private void ShowOverlay()
     {
-        Transform placement = Context?.Placement ?? Transform.Identity;
         GuideLine[] guides = Context is null ? [] : [.. Context.Block.Entities.OfType<GuideEntity>()
-            .Select(guide => new GuideLine(placement.Apply(guide.Point), placement.ApplyVector(guide.Direction).Normalized()))];
+            .Select(guide => new GuideLine(guide.Point, guide.Direction.Normalized()))];
         ViewOverlay overlay = ToolOverlay.Of(_preview, _shell.IsDark, _shell.RenderStyle == RenderStyle.Cad, guides);
         Overlay = SelectionBox() is { } box ? overlay with { Lines = [.. overlay.Lines, .. box] } : overlay;
         if (AnchorMarkers().ToList() is { Count: > 0 } anchors)
@@ -1405,22 +1395,21 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     // The box of the selection in the 3D view, for the move and rotate tools.
     private SelectionHandles? SelectedHandles()
     {
-        if (Context is not { } context || ModelTree.SelectedNode?.Path is not { } path ||
-            context.Reach(path) is not var (entity, placement))
+        if (ModelTree.SelectedNode?.Path is not { } path || Context?.Reach(path) is not { } entity)
         {
             return null;
         }
-        if (_selectedHandles is not { } made || !ReferenceEquals(made.Entity, entity) ||
-            _selectedHandlesFor != (placement, Session?.Revision ?? 0))
+        int revision = Session?.Revision ?? 0;
+        if (_selectedHandles is not { } made || !ReferenceEquals(made.Entity, entity) || _selectedHandlesFor != revision)
         {
-            _selectedHandles = new SelectionHandles(entity, placement);
-            _selectedHandlesFor = (placement, Session?.Revision ?? 0);
+            _selectedHandles = new SelectionHandles(entity, Transform.Identity);
+            _selectedHandlesFor = revision;
         }
         return _selectedHandles;
     }
 
     private SelectionHandles? _selectedHandles;
-    private (Transform, int)? _selectedHandlesFor;
+    private int? _selectedHandlesFor; // the revision of the document they were made at
     private int[] _handleIndices = []; // for each point of Handles, the index of the handle of the select tool
     private string? _seenHandles; // which handles were shown, to show them again only when the camera changes that
 

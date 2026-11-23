@@ -2,7 +2,7 @@ using ModelingToolkit.Core.Geometry;
 
 namespace ModelingToolkit.Core.Model;
 
-/// <summary>Counts and extent of a document, for reports.</summary>
+/// <summary>Counts and extent of a document, or of one of its blocks, for reports.</summary>
 /// <param name="Blocks">Blocks reachable from the root, the root excluded.</param>
 /// <param name="Meshes">Meshes of the root and of those blocks, each counted once.</param>
 /// <param name="PlacedMeshes">Meshes as they appear in the model: a block placed twice counts its meshes twice.</param>
@@ -30,12 +30,23 @@ public sealed record DocumentStatistics(
     public static DocumentStatistics Of(Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        return Of(document, document.Root);
+    }
 
-        List<Block> blocks = ReachableBlocks(document.Root);
+    /// <summary>
+    /// The counts of a block of a document, the model or another, as the root: the blocks it reaches, its meshes and
+    /// shapes and those of the blocks, as placed in it; the materials and textures of the document.
+    /// </summary>
+    public static DocumentStatistics Of(Document document, Block root)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(root);
+
+        List<Block> blocks = ReachableBlocks(root);
         List<Entity> entities = blocks.SelectMany(block => block.Entities).ToList();
         List<MeshEntity> meshes = entities.OfType<MeshEntity>().ToList();
         (long placedMeshes, long placedTriangles, long placedBrepShapes) =
-            Placed(document.Root, new Dictionary<Block, (long, long, long)>());
+            Placed(root, new Dictionary<Block, (long, long, long)>());
 
         return new DocumentStatistics(
             Blocks: blocks.Count - 1,
@@ -50,7 +61,7 @@ public sealed record DocumentStatistics(
             Materials: document.Materials.Count,
             Textures: document.Textures.Count,
             Animations: document.Animations.Count,
-            BoundingBox: PlacedBoundingBox(document.Root, Transform.Identity, BoundingBox.Empty));
+            BoundingBox: PlacedBoundingBox(root, Transform.Identity, BoundingBox.Empty));
     }
 
     private static BoundingBox PlacedBoundingBox(Block block, Transform transform, BoundingBox box)

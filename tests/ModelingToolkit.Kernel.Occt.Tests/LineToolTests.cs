@@ -95,13 +95,13 @@ public sealed class LineToolTests
     public void Lines_go_into_the_block_being_edited_in_its_coordinates()
     {
         var block = new Block("Part");
-        var reference = new BlockReference(block, Transform.Translation(1000, 0, 0));
         _document.Blocks.Add(block);
-        _document.Root.Entities.Add(reference);
-        _host.Context.Enter(reference);
+        _document.Root.Entities.Add(new BlockReference(block, Transform.Translation(1000, 0, 0)));
+        var tool = new LineTool(_kernel);
+        tool.Activate(new Host(_document, block));
 
-        _tool.Click(At(1000, 0)); // the origin of the block
-        _tool.Click(At(1300, 2));
+        tool.Click(At(0, 0)); // the origin of the block, wherever it is placed
+        tool.Click(At(300, 2));
 
         BrepEntity line = Assert.Single(block.Entities.OfType<BrepEntity>());
         EdgeInfo edge = _kernel.GetEdgeInfo(line.Shape, 0);
@@ -109,13 +109,18 @@ public sealed class LineToolTests
         Assert.Equal(new Point3d(300, 0, 0), edge.End);
     }
 
-    internal sealed class Host(Document document) : IToolHost
+    internal sealed class Host(Document document, Block block) : IToolHost
     {
+        public Host(Document document)
+            : this(document, document.Root)
+        {
+        }
+
         public EditSession Session { get; } = new(document);
 
-        public EditContext Context { get; } = new(document);
+        public EditContext Context { get; } = new(document, block);
 
-        public ElementSelection Elements { get; } = new(document);
+        public ElementSelection Elements { get; } = new(document, block);
 
         public IReadOnlyList<Entity>? SelectedPath { get; set; }
 

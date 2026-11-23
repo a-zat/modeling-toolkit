@@ -228,18 +228,6 @@ internal sealed class ViewportScene
         _pose = pose;
     }
 
-    private IReadOnlyList<Entity> _isolated = [];
-
-    /// <summary>
-    /// Shows only the block that a path of references leads to, in its place, from the next <see cref="Update"/>, as
-    /// when it is edited on its own: nothing of the rest of the model. The empty path shows everything.
-    /// </summary>
-    public void SetIsolated(IReadOnlyList<Entity> path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        _isolated = path;
-    }
-
     /// <summary>
     /// The instances that a node of the model tree places, given its path: the entities from the model to the node.
     /// All of them for the empty path, the model; none for a path that is not in the document.
@@ -303,18 +291,17 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
-    /// The faces and edges of the shapes of a block, reached through a path of references, that a window of the view
-    /// holds whole, or, when crossing, that it touches. The points are placed on the view by a projection, which gives
-    /// NaN for those behind the camera.
+    /// The faces and edges of the shapes of the root, those that can be edited there, that a window of the view holds
+    /// whole, or, when crossing, that it touches. The points are placed on the view by a projection, which gives NaN for
+    /// those behind the camera.
     /// </summary>
     public List<ElementReference> ElementsIn(
-        IReadOnlyList<Entity> block, Func<Point3d[], (double X, double Y)[]> project, WindowArea window, bool crossing)
+        Func<Point3d[], (double X, double Y)[]> project, WindowArea window, bool crossing)
     {
         var found = new List<ElementReference>();
         foreach (ViewportInstance instance in _instances)
         {
-            if (instance.Path.Count != block.Count + 1 || instance.Path[^1] is not BrepEntity ||
-                !StartsWith(instance.Path, block) || _meshShapes[instance.Mesh] is not { } shape)
+            if (instance.Path is not [BrepEntity] || _meshShapes[instance.Mesh] is not { } shape)
             {
                 continue;
             }
@@ -430,10 +417,9 @@ internal sealed class ViewportScene
     {
         foreach (Entity entity in block.Entities)
         {
-            if (entity.IsHidden || entity.Layer is { IsHidden: true } ||
-                path.Count < _isolated.Count && !ReferenceEquals(entity, _isolated[path.Count]))
+            if (entity.IsHidden || entity.Layer is { IsHidden: true })
             {
-                continue; // hidden, on a hidden layer, or not on the way to the block shown alone
+                continue;
             }
             path.Add(entity);
             switch (entity)

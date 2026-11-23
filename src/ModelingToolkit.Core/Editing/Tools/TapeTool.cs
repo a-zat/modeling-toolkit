@@ -103,9 +103,7 @@ public sealed class TapeTool(IGeometryKernel kernel) : DrawingTool(kernel)
 
     private void AddGuide(Point3d at, Vector3d along)
     {
-        Transform toBlock = Host.Context.Placement.Inverse();
-        Host.Session.Execute(new AddEntityCommand(
-            "Guide", Host.Context.Block, new GuideEntity(toBlock.Apply(at), toBlock.ApplyVector(along))));
+        Host.Session.Execute(new AddEntityCommand("Guide", Host.Context.Block, new GuideEntity(at, along)));
         Restart();
     }
 

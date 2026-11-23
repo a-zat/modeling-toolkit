@@ -15,11 +15,6 @@
         <Style Selector="TreeViewItem" x:DataType="vm:ModelNodeViewModel">
           <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
         </Style>
-        <!-- The reference whose block is being edited. -->
-        <Style Selector="TextBlock.context">
-          <Setter Property="FontWeight" Value="SemiBold" />
-          <Setter Property="Foreground" Value="{DynamicResource Mtk.AccentForeground}" />
-        </Style>
         <!-- The node a reference dragged would go into. -->
         <Style Selector="TreeViewItem.dropTarget /template/ Border#PART_LayoutRoot">
           <Setter Property="Background" Value="{DynamicResource Mtk.Selection}" />
@@ -56,8 +51,8 @@
                 <MenuItem Header="Make component" IsVisible="{Binding CanMakeComponent}"
                           Command="{Binding $parent[TreeView].((vm:ModelTreeViewModel)DataContext).MakeComponentCommand}"
                           CommandParameter="{Binding}" />
-                <MenuItem Header="Edit block" IsVisible="{Binding IsComponent}"
-                          Command="{Binding $parent[TreeView].((vm:ModelTreeViewModel)DataContext).EnterCommand}"
+                <MenuItem Header="Open block" IsVisible="{Binding IsComponent}"
+                          Command="{Binding $parent[TreeView].((vm:ModelTreeViewModel)DataContext).OpenCommand}"
                           CommandParameter="{Binding}" />
                 <Separator />
                 <MenuItem Header="Delete" InputGesture="Back"
@@ -73,7 +68,7 @@
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Triangle}" IsVisible="{Binding IsGeometry}" />
             </Panel>
             <TextBlock Grid.Column="1" x:Name="NodeName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                       Classes.context="{Binding IsContext}" IsVisible="{Binding !IsRenaming}"
+                       IsVisible="{Binding !IsRenaming}"
                        Opacity="{Binding IsVisible, Converter={x:Static vm:VisibilityLabel.Opacity}}"
                        ToolTip.Tip="{Binding Name}">
               <Run Text="{Binding Name}" />

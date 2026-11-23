@@ -7,7 +7,7 @@ namespace ModelingToolkit.Core.Editing.Tools;
 /// <summary>
 /// A tool that draws curves into the geometry of the block being edited: the points it takes are inferred under the
 /// pointer, snapping to the vertices near it, and what it draws is added with <see cref="IGeometryKernel.AddEdges"/>,
-/// as one command. Points and curves are in the model space; they go into the block in its coordinates.
+/// as one command. Points and curves are in the coordinates of the block being edited, as the 3D view shows it.
 /// </summary>
 public abstract class DrawingTool(IGeometryKernel kernel) : Tool
 {
@@ -31,12 +31,11 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     /// </summary>
     protected void Lock(ToolKey key)
     {
-        Transform placement = Host.Context.Placement;
         (InferenceKind kind, Vector3d? direction) = key switch
         {
-            ToolKey.Right => (InferenceKind.AxisX, placement.ApplyVector(Vector3d.UnitX)),
-            ToolKey.Left => (InferenceKind.AxisY, placement.ApplyVector(Vector3d.UnitY)),
-            ToolKey.Up => (InferenceKind.AxisZ, placement.ApplyVector(Vector3d.UnitZ)),
+            ToolKey.Right => (InferenceKind.AxisX, Vector3d.UnitX),
+            ToolKey.Left => (InferenceKind.AxisY, Vector3d.UnitY),
+            ToolKey.Up => (InferenceKind.AxisZ, Vector3d.UnitZ),
             _ => (InferenceKind.Parallel, Inference.Reference),
         };
         bool unlock = _lockedKind == kind || direction is null;
@@ -86,10 +85,9 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     /// <summary>The point inferred under the pointer.</summary>
     protected Inference Infer(ToolPick pick, Point3d? from = null, Vector3d? locked = null)
     {
-        Transform placement = Host.Context.Placement;
         Inference.Guides = [.. Host.Context.Block.Entities.OfType<GuideEntity>()
-            .Select(guide => new GuideLine(placement.Apply(guide.Point), placement.ApplyVector(guide.Direction).Normalized()))];
-        Inference found = Inference.Infer(pick, placement, from, locked, SnapVertices(pick), [.. Grips()]);
+            .Select(guide => new GuideLine(guide.Point, guide.Direction.Normalized()))];
+        Inference found = Inference.Infer(pick, Transform.Identity, from, locked, SnapVertices(pick), [.. Grips()]);
         if (locked is null && found.Kind is not (InferenceKind.Endpoint or InferenceKind.Midpoint or
                 InferenceKind.Intersection or InferenceKind.Origin or InferenceKind.Centre) &&
             OnMeshEdge(pick) is { } onEdge)
@@ -264,29 +262,26 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     protected virtual IEnumerable<Inference> Grips() => [];
 
     /// <summary>The plane to draw on from a point: that of the face it is on, otherwise the ground through it.</summary>
-    protected Plane PlaneAt(Inference point)
+    protected static Plane PlaneAt(Inference point)
     {
         ArgumentNullException.ThrowIfNull(point);
         if (point.Plane is { } plane)
         {
             return plane;
         }
-        Vector3d up = Host.Context.Placement.ApplyVector(Vector3d.UnitZ).Normalized();
-        return new Plane(up, up.Dot(point.Point - Point3d.Origin));
+        return new Plane(Vector3d.UnitZ, Vector3d.UnitZ.Dot(point.Point - Point3d.Origin));
     }
 
     /// <summary>
     /// Two directions of unit length along a plane, at right angles: the X axis of the edit context laid on it (or
     /// its Y axis, for a plane across X), and the one after it, counterclockwise around the normal.
     /// </summary>
-    protected (Vector3d U, Vector3d V) AxesOf(Plane plane)
+    protected static (Vector3d U, Vector3d V) AxesOf(Plane plane)
     {
-        Transform placement = Host.Context.Placement;
         Vector3d u = default;
         foreach (Vector3d axis in new[] { Vector3d.UnitX, Vector3d.UnitY, Vector3d.UnitZ })
         {
-            Vector3d placed = placement.ApplyVector(axis).Normalized();
-            u = placed - plane.Normal * placed.Dot(plane.Normal);
+            u = axis - plane.Normal * axis.Dot(plane.Normal);
             if (u.Length > 1e-6)
             {
                 break;
@@ -309,19 +304,17 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     }
 
     /// <summary>
-    /// Adds curves, in the model space, to the geometry of the block being edited, as one command; reports why when it
-    /// cannot. Whether they were added, and whether they made a face.
+    /// Adds curves to the geometry of the block being edited, as one command; reports why when it cannot. Whether they
+    /// were added, and whether they made a face.
     /// </summary>
     protected (bool Drawn, bool MadeFace) Draw(string name, IReadOnlyList<Curve> curves)
     {
         ArgumentNullException.ThrowIfNull(curves);
-        Transform toBlock = Host.Context.Placement.Inverse();
-        Curve[] local = [.. curves.Select(curve => Placed(curve, toBlock))];
         Block block = Host.Context.Block;
         BrepEntity? geometry = block.Entities.OfType<BrepEntity>().FirstOrDefault();
         try
         {
-            ShapeEdit edit = Kernel.AddEdges(geometry?.Shape, local);
+            ShapeEdit edit = Kernel.AddEdges(geometry?.Shape, curves);
             IEditCommand command = geometry is null
                 ? new AddEntityCommand(name, block, new BrepEntity(Kernel, edit.Shape))
                 : new ReplaceShapeCommand(name, geometry, edit);
@@ -334,15 +327,6 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
             return (false, false);
         }
     }
-
-    private static Curve Placed(Curve curve, Transform transform) => curve switch
-    {
-        LineCurve line => new LineCurve(transform.Apply(line.Start), transform.Apply(line.End)),
-        ArcCurve arc => new ArcCurve(transform.Apply(arc.Start), transform.Apply(arc.Through), transform.Apply(arc.End)),
-        CircleCurve circle => new CircleCurve(transform.Apply(circle.Centre), transform.ApplyVector(circle.Normal),
-            circle.Radius * transform.ApplyVector(Perpendicular(circle.Normal)).Length),
-        _ => throw new ArgumentException($"A curve of type {curve.GetType().Name} cannot be drawn.", nameof(curve)),
-    };
 
     /// <summary>
     /// A flat face of the geometry being edited, in the model space: its plane, with the normal the kernel gives it, its
@@ -415,11 +399,10 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     private List<Point3d> SnapVertices(ToolPick pick)
     {
         var points = new List<Point3d>();
-        Transform placement = Host.Context.Placement;
         List<BrepEntity> edited = [.. Host.Context.Block.Entities.OfType<BrepEntity>()];
         foreach (BrepEntity entity in edited)
         {
-            points.AddRange(VerticesOf(entity).Select(placement.Apply));
+            points.AddRange(VerticesOf(entity));
         }
         if (pick.Element is { } element && !edited.Contains(element.Entity))
         {

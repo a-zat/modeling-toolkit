@@ -288,6 +288,40 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource Mtk.Border}" />
   </Style>
+  <!-- The tabs of the workspaces, over the 3D view: the one shown raised, each closed by its cross. -->
+  <Style Selector="Border.tabBar">
+    <Setter Property="Padding" Value="6,4,6,0" />
+    <Setter Property="Background" Value="{DynamicResource Mtk.Chrome}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Mtk.Separator}" />
+  </Style>
+  <Style Selector="ListBox.tabs">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.tabs ListBoxItem">
+    <Setter Property="Padding" Value="12,5,6,5" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="CornerRadius" Value="6,6,0,0" />
+  </Style>
+  <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Mtk.Surface}" />
+  </Style>
+  <Style Selector="Button.tabClose">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.tabClose PathIcon">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+  </Style>
+
   <!-- A raised surface on a panel. -->
   <Style Selector="Border.card">
     <Setter Property="Padding" Value="12" />

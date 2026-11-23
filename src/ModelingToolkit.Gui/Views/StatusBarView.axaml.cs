@@ -125,7 +125,7 @@ public partial class StatusBarView : UserControl
         }
         string text = MeasurementField.Text ?? string.Empty;
         // Back to the 3D view, so that the next value typed starts afresh.
-        TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<Viewport.ViewportView>().FirstOrDefault()?.Focus();
+        TopLevel.GetTopLevel(this)?.GetVisualDescendants().OfType<Viewport.ViewportView>().FirstOrDefault(view => view.IsVisible)?.Focus();
         if (e.Key == Key.Enter)
         {
             _workspace?.TypeMeasurementCommand.Execute(text);

@@ -237,10 +237,6 @@ public sealed class ViewportView : Border, IViewCamera
     public static readonly StyledProperty<bool> IsWindowSelectionEnabledProperty =
         AvaloniaProperty.Register<ViewportView, bool>(nameof(IsWindowSelectionEnabled));
 
-    /// <summary>The references to the block being edited, whose shapes a window selects from; empty for the model.</summary>
-    public static readonly StyledProperty<IReadOnlyList<Entity>> EditPathProperty =
-        AvaloniaProperty.Register<ViewportView, IReadOnlyList<Entity>>(nameof(EditPath), []);
-
     /// <summary>Receives the <see cref="WindowSelection"/> made by a window.</summary>
     public static readonly StyledProperty<ICommand?> WindowSelectCommandProperty =
         AvaloniaProperty.Register<ViewportView, ICommand?>(nameof(WindowSelectCommand));
@@ -256,6 +252,7 @@ public sealed class ViewportView : Border, IViewCamera
     // For the instances shown, and the radius and the height of the eyes it was made for.
     private (IReadOnlyList<ViewportInstance> Instances, WalkSettings Settings, WalkCollider Collider)? _collider;
     private Document? _followedDocument;
+    private bool _changedWhileHidden; // the document, which the scene is to follow once the view is shown
     private KeyModifiers _clickModifiers; // held when a button was last released, which ends a click
     private int _clickCount = 1; // of the button last pressed, 2 for a double click
     private ViewportPick _hovered = new(null, null, default, default, KeyModifiers.None); // as of the last frame
@@ -388,8 +385,8 @@ public sealed class ViewportView : Border, IViewCamera
     }
 
     /// <summary>
-    /// The selected node of the model tree, as its path: the entities from the model to the node, empty for the whole
-    /// model. The rest of the document is faded around it. Null for none.
+    /// The selected node of the model tree, as its path: the entities from the root to the node, empty for the whole
+    /// root. The rest is faded around it. Null for none.
     /// </summary>
     public IReadOnlyList<Entity>? Selection
     {
@@ -414,12 +411,6 @@ public sealed class ViewportView : Border, IViewCamera
     {
         get => GetValue(IsWindowSelectionEnabledProperty);
         set => SetValue(IsWindowSelectionEnabledProperty, value);
-    }
-
-    public IReadOnlyList<Entity> EditPath
-    {
-        get => GetValue(EditPathProperty);
-        set => SetValue(EditPathProperty, value);
     }
 
     public ICommand? WindowSelectCommand
@@ -568,8 +559,13 @@ public sealed class ViewportView : Border, IViewCamera
         {
             SetWalking(IsWalking);
         }
-        else if ((change.Property == PoseProperty || change.Property == EditPathProperty) && _shownScene is not null)
+        else if (change.Property == PoseProperty && _shownScene is not null)
         {
+            UpdateScene();
+        }
+        else if (change.Property == IsVisibleProperty && IsVisible && _changedWhileHidden)
+        {
+            _changedWhileHidden = false;
             UpdateScene();
         }
         else if (change.Property == MovingReferenceProperty && _shownScene is { } moved)
@@ -792,7 +788,7 @@ public sealed class ViewportView : Border, IViewCamera
                 (Math.Abs(end.X - start.X) > 2 || Math.Abs(end.Y - start.Y) > 2))
             {
                 var selection = new WindowSelection(
-                    scene.ElementsIn(EditPath, viewer.Project, WindowArea.Between(start, end), end.X < start.X), add);
+                    scene.ElementsIn(viewer.Project, WindowArea.Between(start, end), end.X < start.X), add);
                 if (command.CanExecute(selection))
                 {
                     command.Execute(selection);
@@ -1266,9 +1262,15 @@ public sealed class ViewportView : Border, IViewCamera
         }
     }
 
-    // The changes made together, such as those of one command, update the scene once, after them.
+    // The changes made together, such as those of one command, update the scene once, after them; those made while the
+    // view is hidden, as its tab is, once it is shown again.
     private void OnDocumentChanged(object? sender, DocumentChange change)
     {
+        if (!IsVisible)
+        {
+            _changedWhileHidden = true;
+            return;
+        }
         if (_updatePosted)
         {
             return;
@@ -1287,7 +1289,6 @@ public sealed class ViewportView : Border, IViewCamera
         }
 
         scene.SetPose(Pose ?? new Dictionary<BlockReference, Transform>());
-        scene.SetIsolated(EditPath);
         Send(viewer =>
         {
             scene.Update();

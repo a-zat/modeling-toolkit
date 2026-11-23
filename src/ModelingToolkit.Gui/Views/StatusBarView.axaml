@@ -86,17 +86,8 @@
 
       <!-- Clipped where the parts on the right begin. -->
       <StackPanel Orientation="Horizontal" Spacing="10" ClipToBounds="True">
-        <TextBlock Classes="label" Text="PROJECT" IsVisible="{Binding !ActiveWorkspace.IsEditingBlock}" />
-        <TextBlock Text="{Binding Summary}" IsVisible="{Binding !ActiveWorkspace.IsEditingBlock}" />
-        <!-- The block being edited, in place of the summary of the model. -->
-        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ActiveWorkspace.IsEditingBlock}">
-          <TextBlock Classes="label" Text="EDITING" />
-          <TextBlock Text="{Binding ActiveWorkspace.ContextName}" FontWeight="SemiBold" />
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <Border Classes="key"><TextBlock Text="Esc" /></Border>
-            <TextBlock Classes="secondary" Text="leave" />
-          </StackPanel>
-        </StackPanel>
+        <TextBlock Classes="label" Text="PROJECT" />
+        <TextBlock Text="{Binding Summary}" />
         <!-- What the active tool expects next. -->
         <TextBlock Text="{Binding ActiveWorkspace.ToolHint}" />
         <!-- A click copies it, with its details, to paste it elsewhere. -->

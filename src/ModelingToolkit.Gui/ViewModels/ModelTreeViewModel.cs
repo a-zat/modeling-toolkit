@@ -86,8 +86,8 @@ public sealed partial class ModelTreeViewModel : ObservableObject
 
     public bool IsEmpty => Model is null;
 
-    /// <summary>Executed with a node to edit: one of a reference enters its block.</summary>
-    public System.Windows.Input.ICommand? EnterCommand { get; set; }
+    /// <summary>Executed with the node of a component to open its block, in a workspace of its own.</summary>
+    public System.Windows.Input.ICommand? OpenCommand { get; set; }
 
     /// <summary>Runs the commands that rename, show or hide the entities; null when nothing can be edited.</summary>
     public Func<IEditCommand, bool>? Edit { get; set; }
@@ -225,7 +225,10 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         node is { Entity: BlockReference, Path.Count: >= 2 } && node.Path[^2] is BlockReference;
 
     /// <summary>Starts editing the name of a node in the outline.</summary>
-    /// <summary>Adds an empty block into the block of a node, the model or a reference, selected and named at once.</summary>
+    /// <summary>
+    /// Adds an empty block into the block of a node, the root or a component, selected, and opens it to be drawn in;
+    /// without a way to open it, it is named at once.
+    /// </summary>
     [RelayCommand]
     private void AddBlock(ModelNodeViewModel? node)
     {
@@ -239,9 +242,17 @@ public sealed partial class ModelTreeViewModel : ObservableObject
             return;
         }
         Select([.. node.Path, command.Reference]);
-        if (SelectedNode is { } added)
+        if (SelectedNode is not { } added)
         {
-            node.IsExpanded = true;
+            return;
+        }
+        node.IsExpanded = true;
+        if (OpenCommand is { } open && open.CanExecute(added))
+        {
+            open.Execute(added);
+        }
+        else
+        {
             StartRename(added);
         }
     }
@@ -310,7 +321,6 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         }
 
         SelectedNode = null;
-        _context = null;
         Model = root is null ? null : ModelNodeViewModel.ForRoot(root);
     }
 
@@ -358,27 +368,6 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     {
         SelectedNode = path is null ? null : Find(path);
     }
-
-    /// <summary>
-    /// Marks the node of the reference whose block is being edited, given the references entered from the model, and
-    /// opens the nodes down to it; none in the model.
-    /// </summary>
-    public void ShowContext(IReadOnlyList<Entity> path)
-    {
-        ModelNodeViewModel? node = path.Count == 0 ? null : Find(path);
-        if (_context is not null && !ReferenceEquals(_context, node))
-        {
-            _context.IsContext = false;
-        }
-        _context = node;
-        if (node is not null)
-        {
-            node.IsContext = true;
-            node.IsExpanded = true;
-        }
-    }
-
-    private ModelNodeViewModel? _context;
 
     // The node of a path, opening the nodes above it; null for a path not in the document.
     private ModelNodeViewModel? Find(IReadOnlyList<Entity> path)

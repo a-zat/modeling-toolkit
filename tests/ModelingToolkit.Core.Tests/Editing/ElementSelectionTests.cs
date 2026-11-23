@@ -4,7 +4,7 @@ using ModelingToolkit.Core.Model;
 
 namespace ModelingToolkit.Core.Tests.Editing;
 
-public sealed class ElementSelectionTests
+public sealed class ElementSelectionTests : IDisposable
 {
     private readonly Document _document = new();
     private readonly BrepEntity _shape = new(new NoKernel(), new NoShape());
@@ -22,6 +22,8 @@ public sealed class ElementSelectionTests
         _selection = new ElementSelection(_document);
         _selection.Changed += (_, _) => _changes++;
     }
+
+    public void Dispose() => _selection.Dispose();
 
     private ElementReference Face(int index) => new([_reference, _shape], ElementKind.Face, index);
 

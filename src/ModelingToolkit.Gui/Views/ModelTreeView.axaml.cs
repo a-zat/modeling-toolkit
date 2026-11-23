@@ -115,7 +115,7 @@ public partial class ModelTreeView : UserControl
 
     private ModelTreeViewModel? Model => DataContext as ModelTreeViewModel;
 
-    // A double click on a node edits its name.
+    // A double click on a component opens its block, as in the 3D view; on another node it edits its name.
     private void OnTreeDoubleTapped(object? sender, TappedEventArgs e)
     {
         if (e.Source is TextBox)
@@ -124,7 +124,14 @@ public partial class ModelTreeView : UserControl
         }
         if ((e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true) is { DataContext: ModelNodeViewModel node } item)
         {
-            StartRename(node, item);
+            if (node.IsComponent && Model?.OpenCommand is { } open && open.CanExecute(node))
+            {
+                open.Execute(node);
+            }
+            else
+            {
+                StartRename(node, item);
+            }
             e.Handled = true;
         }
     }

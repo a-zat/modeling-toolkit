@@ -39,22 +39,22 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
     {
         get
         {
-            if (!IsActive || Host.SelectedEntity is not { } path || Host.Context.Reach(path) is not var (entity, placement))
+            if (!IsActive || Host.SelectedEntity is not { } path || Host.Context.Reach(path) is not { } entity)
             {
                 return null;
             }
-            (Transform, int) madeFor = (placement, Host.Session.Revision);
-            if (_handles is not { } handles || !ReferenceEquals(handles.Entity, entity) || _handlesFor != madeFor)
+            int revision = Host.Session.Revision;
+            if (_handles is not { } handles || !ReferenceEquals(handles.Entity, entity) || _handlesFor != revision)
             {
-                _handles = new SelectionHandles(entity, placement);
-                _handlesFor = madeFor;
+                _handles = new SelectionHandles(entity, Transform.Identity);
+                _handlesFor = revision;
             }
             return _handles.IsEmpty ? null : _handles;
         }
     }
 
     private SelectionHandles? _handles;
-    private (Transform, int)? _handlesFor; // the placement of the block and the revision of the document they were made at
+    private int? _handlesFor; // the revision of the document they were made at
 
     /// <summary>Whether a handle is being dragged, or the selection placed.</summary>
     public bool IsDraggingHandle => _grab is not null || _placing is not null;
@@ -318,46 +318,22 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         {
             host.SelectEntity(null);
             host.Elements.Clear();
-            if (input.ClickCount == 2 && !host.Context.IsAtRoot)
-            {
-                host.Context.Leave(); // a double click outside the block leaves it, as one on it entered
-            }
             return;
         }
 
-        int clicks = input.ClickCount;
-        if (host.Context.Within(path) is null)
+        if (path[0] is BlockReference component)
         {
-            // Outside the block being edited: only a double click leaves it, to select there, not to enter.
-            if (clicks != 2)
+            if (input.ClickCount == 2)
             {
-                return;
-            }
-            clicks = 1;
-        }
-        IReadOnlyList<Entity> within = LeaveTo(path);
-        if (within[0] is BlockReference)
-        {
-            int chosen = path.Count - within.Count;
-            if (clicks == 2)
-            {
-                host.SelectEntity(null);
-                host.Context.Enter((BlockReference)path[chosen]);
+                host.Open(component); // the first click selected it
             }
             else if (input.Modifiers.HasFlag(ToolModifiers.Shift))
             {
-                // The innermost component under the pointer, its blocks entered as by double clicks.
+                // The innermost component under the pointer, through those that hold it.
                 int deepest = path.Count - 1;
                 while (path[deepest] is not BlockReference)
                 {
                     deepest--;
-                }
-                for (int i = path.Count - within.Count; i < deepest; i++)
-                {
-                    if (path[i] is BlockReference around)
-                    {
-                        host.Context.Enter(around);
-                    }
                 }
                 host.Elements.Clear();
                 host.SelectEntity(path.Take(deepest + 1).ToArray());
@@ -365,10 +341,10 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             else
             {
                 host.Elements.Clear();
-                host.SelectEntity(path.Take(chosen + 1).ToArray());
+                host.SelectEntity([component]);
             }
         }
-        else if (clicks > 1)
+        else if (input.ClickCount > 1)
         {
             // The first click selected it.
         }
@@ -416,43 +392,18 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             host.SelectEntity(null);
             return true;
         }
-        if (!host.Context.IsAtRoot)
-        {
-            host.Context.Leave();
-            return true;
-        }
         return false;
     }
 
-    // Leaves the context until it holds the path of entities, and gives the path from the block being edited.
-    private IReadOnlyList<Entity> LeaveTo(IReadOnlyList<Entity> path)
+    private static string HintFor(ToolPick pick)
     {
-        EditContext context = Host.Context;
-        IReadOnlyList<Entity>? within;
-        while ((within = context.Within(path)) is null)
-        {
-            context.Leave();
-        }
-        return within;
-    }
-
-    private string HintFor(ToolPick pick)
-    {
-        EditContext context = Host.Context;
         if (pick.Path is not { Count: > 0 } path)
         {
-            return context.IsAtRoot ? "Click an object to select it" : "Double click outside the block or press Esc to leave it";
+            return "Click an object to select it";
         }
-
-        IReadOnlyList<Entity>? within = context.Within(path);
-        if (within is null)
+        if (path[0] is BlockReference reference)
         {
-            return "Double click to leave the block and select there";
-        }
-        if (within[0] is BlockReference)
-        {
-            var reference = (BlockReference)within[0];
-            return $"Click to select {reference.Name ?? reference.Block.Name}, double-click to edit its block";
+            return $"Click to select {reference.Name ?? reference.Block.Name}, double-click to open its block";
         }
         if (pick.Element is { } element)
         {

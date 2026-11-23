@@ -40,9 +40,8 @@ public sealed class EntityClipboardTests
         var reference = new BlockReference(part, Transform.Identity);
         document.Root.Entities.Add(reference);
         var clipboard = new EntityClipboard();
-        var context = new EditContext(document);
+        using var context = new EditContext(document, part);
         clipboard.Copy(document, [reference]);
-        context.Enter(reference);
 
         Assert.Null(clipboard.Paste(document, context));
     }

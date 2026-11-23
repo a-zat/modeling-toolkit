@@ -101,8 +101,7 @@ public sealed class ArcTool(IGeometryKernel kernel) : DrawingTool(kernel)
         Vector3d chord = (end - start).Normalized();
         if (Math.Abs(_plane.Normal.Dot(chord)) > 1e-9)
         {
-            Vector3d up = Host.Context.Placement.ApplyVector(Vector3d.UnitZ).Normalized();
-            Vector3d normal = chord.Cross(up).Normalized();
+            Vector3d normal = chord.Cross(Vector3d.UnitZ).Normalized();
             if (normal.Length == 0)
             {
                 normal = Perpendicular(chord);

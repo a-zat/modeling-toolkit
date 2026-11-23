@@ -1,9 +1,12 @@
-using Avalonia.Controls.Primitives;
-using Avalonia.Input;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using ModelingToolkit.Gui.ViewModels;
+using ModelingToolkit.Gui.Viewport;
 
 namespace ModelingToolkit.Gui.Views;
 
@@ -11,6 +14,7 @@ public partial class CompactLayoutView : UserControl
 {
     private readonly CollapsibleColumn _inspectorColumn;
     private readonly CollapsibleRow _outlineRow;
+    private readonly Dictionary<WorkspaceViewModel, ViewportView> _views = [];
     private MainWindowViewModel? _viewModel;
 
     public CompactLayoutView()
@@ -18,9 +22,8 @@ public partial class CompactLayoutView : UserControl
         InitializeComponent();
         _inspectorColumn = new CollapsibleColumn(Panels.ColumnDefinitions[3]);
         // Set here rather than bound, which the popup might not have yet when it opens.
-        TimeOfDayPopup.PlacementTarget = Viewport;
-        Viewport.MenuRequested += OnViewportContextRequested;
-        Viewport.PropertyChanged += (_, e) =>
+        TimeOfDayPopup.PlacementTarget = Views;
+        Views.PropertyChanged += (_, e) =>
         {
             if (e.Property == BoundsProperty)
             {
@@ -36,11 +39,53 @@ public partial class CompactLayoutView : UserControl
         _viewModel = DataContext as MainWindowViewModel;
         if (_viewModel is not null)
         {
-            _viewModel.ActiveWorkspace.Camera = Viewport;
             _viewModel.PropertyChanged += OnPanelsChanged;
+            _viewModel.Workspaces.CollectionChanged += OnWorkspacesChanged;
+            ShowWorkspaces();
             UpdatePanels(_viewModel);
         }
         UpdateTimeOfDay();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged -= OnPanelsChanged;
+            _viewModel.Workspaces.CollectionChanged -= OnWorkspacesChanged;
+            _viewModel = null;
+        }
+        ShowWorkspaces();
+        TimeOfDayPopup.IsOpen = false;
+    }
+
+    private void OnWorkspacesChanged(object? sender, NotifyCollectionChangedEventArgs e) => ShowWorkspaces();
+
+    // A 3D view for each workspace open, made when it opens and dropped when it closes, with its viewer.
+    private void ShowWorkspaces()
+    {
+        IReadOnlyList<WorkspaceViewModel> open = _viewModel?.Workspaces ?? [];
+        foreach (WorkspaceViewModel closed in _views.Keys.Except(open).ToArray())
+        {
+            ViewportView view = _views[closed];
+            view.MenuRequested -= OnViewportContextRequested;
+            Views.Children.Remove(view);
+            _views.Remove(closed);
+            if (ReferenceEquals(closed.Camera, view))
+            {
+                closed.Camera = null;
+            }
+        }
+        foreach (WorkspaceViewModel workspace in open.Where(workspace => !_views.ContainsKey(workspace)))
+        {
+            var view = (ViewportView)((IDataTemplate)Resources["WorkspaceView"]!).Build(workspace)!;
+            view.DataContext = workspace;
+            view.MenuRequested += OnViewportContextRequested;
+            workspace.Camera = view;
+            _views[workspace] = view;
+            Views.Children.Add(view);
+        }
     }
 
     // A popup stays where it was opened when the 3D view changes size, as when the inspector closes: it is opened again.
@@ -54,18 +99,6 @@ public partial class CompactLayoutView : UserControl
     }
 
     private void UpdateTimeOfDay() => TimeOfDayPopup.IsOpen = _viewModel is { IsRendered: true };
-
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    {
-        base.OnDetachedFromVisualTree(e);
-        if (_viewModel is not null)
-        {
-            _viewModel.ActiveWorkspace.Camera = null;
-            _viewModel.PropertyChanged -= OnPanelsChanged;
-            _viewModel = null;
-        }
-        TimeOfDayPopup.IsOpen = false;
-    }
 
     private void OnPanelsChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -86,11 +119,11 @@ public partial class CompactLayoutView : UserControl
         _outlineRow.Show(viewModel.IsOutlineExpanded);
     }
 
-    // A menu of what can be done with what was right-clicked, at the pointer.
-    private void OnViewportContextRequested(object? sender, Viewport.ViewportPick pick)
+    // A menu of what can be done with what was right-clicked, at the pointer, in the workspace of the view.
+    private void OnViewportContextRequested(object? sender, ViewportPick pick)
     {
-        if (DataContext is not MainWindowViewModel viewModel ||
-            viewModel.ActiveWorkspace.ContextActions(pick) is not { Count: > 0 } actions)
+        if (sender is not ViewportView { DataContext: WorkspaceViewModel workspace } view ||
+            workspace.ContextActions(pick) is not { Count: > 0 } actions)
         {
             return;
         }
@@ -107,7 +140,7 @@ public partial class CompactLayoutView : UserControl
                     InputGesture = action.Gesture is { } gesture ? KeyGesture.Parse(Gesture(gesture)) : null,
                 });
         }
-        menu.Open(Viewport);
+        menu.Open(view);
     }
 
     // The keys as Avalonia names them, from the symbols the menu shows.

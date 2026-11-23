@@ -398,15 +398,15 @@ public sealed partial class PropertiesViewModel : ObservableObject
 
     private ModelNodeViewModel? _node;
     private Document? _document;
-    private (Document Document, DocumentStatistics Statistics)? _known;
+    private (Block Root, DocumentStatistics Statistics)? _known;
 
     /// <summary>
-    /// Gives the statistics of a document, counted when it was read, as they take long on large models: the model node
-    /// of that document shows them without counting again.
+    /// Gives the statistics of the block at the root of the outline, the model or another, of a document, counted when
+    /// it was read or opened, as they take long on large models: the root node shows them without counting again.
     /// </summary>
-    public void Know(Document document, DocumentStatistics statistics)
+    public void Know(Document document, Block root, DocumentStatistics statistics)
     {
-        _known = (document, statistics);
+        _known = (root, statistics);
         _document = document;
     }
 
@@ -452,8 +452,8 @@ public sealed partial class PropertiesViewModel : ObservableObject
         };
         Rows = node switch
         {
-            { Document: { } document } => ModelRows(
-                _known is { } known && known.Document == document ? known.Statistics : DocumentStatistics.Of(document)),
+            { Document: { } document, Block: { } root } => ModelRows(
+                _known is { } known && known.Root == root ? known.Statistics : DocumentStatistics.Of(document, root)),
             { IsGeometry: true, Block: { } block } => GeometryRows(block),
             { Entity: BlockReference reference } => ReferenceRows(reference),
             { Entity: MeshEntity mesh } => MeshRows(mesh),

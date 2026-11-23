@@ -47,7 +47,7 @@ public sealed class SelectToolTests
     }
 
     [Fact]
-    public void A_shift_click_selects_the_innermost_component_under_the_pointer_entering_the_blocks_around_it()
+    public void A_shift_click_selects_the_innermost_component_under_the_pointer()
     {
         // A room with a table with a chair, the chair placing the part.
         var table = new Block("Table");
@@ -64,58 +64,41 @@ public sealed class SelectToolTests
 
         _tool.Click(On(face, ToolModifiers.Shift));
 
-        Assert.Equal([roomReference, tableReference], _host.Context.Path);
         Assert.Equal([roomReference, tableReference, chair], _host.SelectedEntity);
-        _host.Context.Leave();
-        Assert.Equal([roomReference], _host.Context.Path);
+        Assert.Empty(_host.Opened);
     }
 
     [Fact]
-    public void A_click_selects_a_reference_and_a_double_click_enters_it()
+    public void A_click_selects_a_component_and_a_double_click_opens_its_block()
     {
         _tool.Click(On(Face(_left)));
         Assert.Equal([_left], _host.SelectedEntity);
 
         _tool.Click(On(Face(_left), clicks: 2));
-        Assert.Equal([_left], _host.Context.Path);
-        Assert.Null(_host.SelectedEntity);
 
-        _tool.Click(On(Face(_left)));
-        Assert.Equal([Face(_left)], _host.Elements.Elements);
+        Assert.Equal([_left], _host.Opened);
+        Assert.Equal([_left], _host.SelectedEntity); // still selected where it was opened from
+        Assert.Empty(_host.Elements.Elements);
     }
 
     [Fact]
-    public void Only_a_double_click_outside_the_block_leaves_it()
+    public void A_click_on_nothing_clears_the_selection_even_twice()
     {
-        _host.Context.Enter(_left);
+        _tool.Click(On(Face(_left)));
 
-        _tool.Click(On(Face(_right)));
-        Assert.False(_host.Context.IsAtRoot); // a single click outside does nothing
-        Assert.Null(_host.SelectedEntity);
-
-        _tool.Click(On(Face(_right), clicks: 2));
-        Assert.True(_host.Context.IsAtRoot);
-        Assert.Equal([_right], _host.SelectedEntity);
-
-        _host.Context.Enter(_right);
-        _tool.Click(new ToolInput(ToolPick.Nothing));
-        Assert.False(_host.Context.IsAtRoot);
         _tool.Click(new ToolInput(ToolPick.Nothing, ClickCount: 2));
-        Assert.True(_host.Context.IsAtRoot);
+
         Assert.Null(_host.SelectedEntity);
+        Assert.Empty(_host.Opened);
     }
 
     [Fact]
-    public void Escape_clears_the_selection_and_then_leaves_the_block()
+    public void Escape_clears_the_selection_and_is_not_taken_without_one()
     {
-        _host.Context.Enter(_left);
-        _tool.Click(On(Face(_left)));
+        _tool.Click(On(new ElementReference([_loose], ElementKind.Vertex, 0)));
 
         Assert.True(_tool.Key(ToolKey.Escape, ToolModifiers.None));
         Assert.Empty(_host.Elements.Elements);
-        Assert.False(_host.Context.IsAtRoot);
-        Assert.True(_tool.Key(ToolKey.Escape, ToolModifiers.None));
-        Assert.True(_host.Context.IsAtRoot);
         Assert.False(_tool.Key(ToolKey.Escape, ToolModifiers.None));
         Assert.False(_tool.Key(ToolKey.Enter, ToolModifiers.None));
     }
@@ -130,16 +113,13 @@ public sealed class SelectToolTests
         _tool.Hover(On(Face(_left)));
         _tool.Hover(On(Face(_left)));
         _tool.Hover(On(new ElementReference([_loose], ElementKind.Vertex, 0)));
-        _host.Context.Enter(_left);
-        _tool.Hover(On(Face(_right)));
         _tool.Hover(new ToolInput(ToolPick.Nothing));
 
         Assert.Equal(
         [
-            "Click to select Left, double-click to edit its block",
+            "Click to select Left, double-click to open its block",
             "Click to select the vertex, Shift-click to add or remove it",
-            "Double click to leave the block and select there",
-            "Double click outside the block or press Esc to leave it",
+            "Click an object to select it",
         ], hints);
     }
 
@@ -163,6 +143,10 @@ public sealed class SelectToolTests
         public IReadOnlyList<Entity>? SelectedEntity { get; private set; }
 
         public void SelectEntity(IReadOnlyList<Entity>? path) => SelectedEntity = path;
+
+        public List<BlockReference> Opened { get; } = [];
+
+        public void Open(BlockReference reference) => Opened.Add(reference);
 
         public void ShowPreview(ToolPreview preview)
         {

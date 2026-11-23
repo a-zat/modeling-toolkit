@@ -98,8 +98,7 @@ public sealed class MoveTool(IGeometryKernel kernel) : TransformTool(kernel)
         }
         if (point.Kind is InferenceKind.Ground or InferenceKind.None && clear.Ray is { } ray)
         {
-            Vector3d up = Host.Context.Placement.ApplyVector(Vector3d.UnitZ).Normalized();
-            var level = new Plane(up, up.Dot(start - Point3d.Origin));
+            var level = new Plane(Vector3d.UnitZ, Vector3d.UnitZ.Dot(start - Point3d.Origin));
             if (InferenceEngine.Intersect(ray, level) is { } hit)
             {
                 return new Inference(InferenceKind.Ground, hit, level);
@@ -112,13 +111,8 @@ public sealed class MoveTool(IGeometryKernel kernel) : TransformTool(kernel)
     // whose handle took it, else of the edit context.
     private Inference AlongAxis(Point3d start, Inference point)
     {
-        Transform placement = Host.Context.Placement;
         Vector3d offset = point.Point - start;
-        IReadOnlyList<Vector3d> frame = ObjectAxes ??
-        [
-            placement.ApplyVector(Vector3d.UnitX).Normalized(), placement.ApplyVector(Vector3d.UnitY).Normalized(),
-            placement.ApplyVector(Vector3d.UnitZ).Normalized(),
-        ];
+        IReadOnlyList<Vector3d> frame = ObjectAxes ?? [Vector3d.UnitX, Vector3d.UnitY, Vector3d.UnitZ];
         (InferenceKind Kind, Vector3d Axis)[] axes =
             [(InferenceKind.AxisX, frame[0]), (InferenceKind.AxisY, frame[1]), (InferenceKind.AxisZ, frame[2])];
         (InferenceKind kind, Vector3d axis) = axes.MaxBy(entry => Math.Abs(entry.Axis.Dot(offset)));
@@ -149,8 +143,7 @@ public sealed class MoveTool(IGeometryKernel kernel) : TransformTool(kernel)
         // Three lengths move by them along the axes of the block being edited.
         if (_start is { } from && Measurements.TryParseOffset(text, out double x, out double y, out double z))
         {
-            Vector3d by = Host.Context.Placement.ApplyVector(new Vector3d(x, y, z));
-            MoveTo(from, from + by);
+            MoveTo(from, from + new Vector3d(x, y, z));
             return true;
         }
         if (_start is not { } start || Last is not { } last || !Measurements.TryParseLength(text, out double length))

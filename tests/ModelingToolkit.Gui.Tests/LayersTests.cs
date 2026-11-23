@@ -88,7 +88,7 @@ public sealed class LayersTests
         var tree = new ModelTreeViewModel { Edit = Edit };
         tree.Show(_document.Root);
         var properties = new PropertiesViewModel { Edit = Edit };
-        properties.Know(_document, DocumentStatistics.Of(_document));
+        properties.Know(_document, _document.Root, DocumentStatistics.Of(_document));
         ModelNodeViewModel table = tree.Model!.Children[0];
         properties.SelectedEntities = () => [_table, _floor];
         properties.Show(table);

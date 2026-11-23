@@ -8,16 +8,22 @@ public interface IToolHost
     /// <summary>Runs the changes of the tools, as commands that can be undone.</summary>
     EditSession Session { get; }
 
+    /// <summary>The block being edited, where the paths of entities start.</summary>
     EditContext Context { get; }
 
     /// <summary>The faces, edges and vertices selected.</summary>
     ElementSelection Elements { get; }
 
-    /// <summary>The path of the entity selected, from the model; null for none. Elements are selected without it.</summary>
+    /// <summary>The path of the entity selected, from the block being edited; null for none. Elements are selected without it.</summary>
     IReadOnlyList<Entity>? SelectedEntity { get; }
 
-    /// <summary>Selects an entity by its path, from the model, or none.</summary>
+    /// <summary>Selects an entity by its path, from the block being edited, or none.</summary>
     void SelectEntity(IReadOnlyList<Entity>? path);
+
+    /// <summary>Opens the block of a component to edit it on its own, as a double click on it asks.</summary>
+    void Open(BlockReference reference)
+    {
+    }
 
     /// <summary>Shows what the tool is doing over the 3D view, in place of what it showed; empty for nothing.</summary>
     void ShowPreview(ToolPreview preview);

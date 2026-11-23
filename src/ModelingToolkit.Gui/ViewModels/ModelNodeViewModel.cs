@@ -84,10 +84,6 @@ public sealed partial class ModelNodeViewModel : ObservableObject
     /// <summary>Whether the node is the geometry of a block: its entities that are not references.</summary>
     public bool IsGeometry { get; }
 
-    /// <summary>Whether the node is the reference whose block is being edited.</summary>
-    [ObservableProperty]
-    public partial bool IsContext { get; set; }
-
     public bool IsReference => Entity is BlockReference;
 
     /// <summary>A reference, which places a component.</summary>

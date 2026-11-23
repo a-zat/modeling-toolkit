@@ -27,7 +27,7 @@ public sealed class WorkspaceTests : IDisposable
         WorkspaceViewModel workspace = _viewModel.ActiveWorkspace;
 
         Assert.Same(_viewModel.Document!.Root, workspace.Root);
-        Assert.Same(workspace.Root, workspace.Context!.Root);
+        Assert.Same(workspace.Root, workspace.Context!.Block);
         Assert.Equal("Project", workspace.Properties.Kind);
     }
 
@@ -41,7 +41,6 @@ public sealed class WorkspaceTests : IDisposable
 
         Assert.Same(_part, workspace.Root);
         Assert.Same(_part, workspace.Context!.Block);
-        Assert.Equal(Transform.Identity, workspace.Context.Placement); // in its own coordinates
         ModelNodeViewModel root = workspace.ModelTree.Model!;
         Assert.True(root.IsRoot);
         Assert.Same(_part, root.Block);

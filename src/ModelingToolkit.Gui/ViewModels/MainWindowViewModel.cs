@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private readonly DocumentFormats _formats;
     private readonly IAppearance _appearance;
+    private readonly IGeometryKernel? _kernel;
     private readonly bool _initialized;
     private string? _path;
     private Action? _cancelOperation; // of the file being opened or saved, whose method owns its source
@@ -32,6 +33,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         _formats = formats;
         _appearance = appearance;
+        _kernel = kernel;
         _settingsStore = settings ?? new MemorySettingsStore();
 
         Title = ApplicationName;
@@ -46,8 +48,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _settingsStore.Changed += (_, _) =>
             Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplySettings(_settingsStore.Load()));
 
-        ActiveWorkspace = new WorkspaceViewModel(this, kernel);
-        ActiveWorkspace.EditingChanged += (_, _) => OnEditingChanged();
+        Workspaces.Add(NewWorkspace());
+        ActiveWorkspace = Workspaces[0];
         Palette.Commands =
         [
             new("Open…", OpenCommand, Gesture: Shortcut("O")),
@@ -90,10 +92,88 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public CommandPaletteViewModel Palette { get; } = new();
 
     /// <summary>
+    /// The workspaces of the document, one for each tab: the model first, which stays, then the blocks opened, each
+    /// shown on its own.
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<WorkspaceViewModel> Workspaces { get; } = [];
+
+    /// <summary>Whether there are tabs to choose from: blocks are open besides the model.</summary>
+    public bool HasTabs => Workspaces.Count > 1;
+
+    /// <summary>
     /// The workspace the 3D view, the panels and the tools show, which the commands of the menus act on: where the
     /// document is edited.
     /// </summary>
-    public WorkspaceViewModel ActiveWorkspace { get; }
+    /// <remarks>Only it takes the input of its view; undo and what can be edited follow it. Null is ignored, as tabs emptied give it.</remarks>
+    public WorkspaceViewModel ActiveWorkspace
+    {
+        get => _activeWorkspace;
+        set
+        {
+            if (value is null || ReferenceEquals(value, _activeWorkspace))
+            {
+                return;
+            }
+            WorkspaceViewModel? left = _activeWorkspace;
+            _activeWorkspace = value;
+            if (left is not null)
+            {
+                left.IsActive = false;
+            }
+            value.IsActive = true;
+            OnPropertyChanged();
+            OnEditingChanged();
+        }
+    }
+
+    private WorkspaceViewModel _activeWorkspace = null!;
+
+    private WorkspaceViewModel NewWorkspace()
+    {
+        var workspace = new WorkspaceViewModel(this, _kernel);
+        workspace.EditingChanged += (_, _) => OnEditingChanged();
+        workspace.RootRemoved += (_, _) => Close(workspace);
+        return workspace;
+    }
+
+    /// <summary>
+    /// Opens a block of the document in a workspace of its own, or shows the one it is open in.
+    /// </summary>
+    /// <param name="trail">Where it is opened from, by name, for the label of its tab: "Model › Room › Table".</param>
+    public void Open(Block block, string trail)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (Session is null || Document is not { } document || block.Document != document)
+        {
+            return;
+        }
+        if (Workspaces.FirstOrDefault(open => ReferenceEquals(open.Root, block)) is not { } workspace)
+        {
+            workspace = NewWorkspace();
+            workspace.Trail = trail;
+            workspace.Show(Session, block, DocumentStatistics.Of(document, block));
+            Workspaces.Add(workspace);
+            OnPropertyChanged(nameof(HasTabs));
+        }
+        ActiveWorkspace = workspace;
+    }
+
+    /// <summary>Closes the workspace of a block; the model stays. The model is shown if it was the one shown.</summary>
+    [RelayCommand]
+    private void Close(WorkspaceViewModel? workspace)
+    {
+        if (workspace is null || ReferenceEquals(workspace, Workspaces[0]) || !Workspaces.Contains(workspace))
+        {
+            return;
+        }
+        if (ReferenceEquals(workspace, ActiveWorkspace))
+        {
+            ActiveWorkspace = Workspaces[0];
+        }
+        Workspaces.Remove(workspace);
+        workspace.Close();
+        OnPropertyChanged(nameof(HasTabs));
+    }
 
     /// <summary>The session of the open document, whose changes are saved with it; null without a document.</summary>
     public EditSession? Session { get; private set; }
@@ -987,9 +1067,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         Session = new EditSession(document);
         Session.Changed += OnSessionChanged;
+        foreach (WorkspaceViewModel block in Workspaces.Skip(1).ToArray())
+        {
+            Close(block); // of the document closed
+        }
         Document = document;
         Animations.Show(document);
-        ActiveWorkspace.Show(Session, document.Root, statistics);
+        Workspaces[0].Show(Session, document.Root, statistics);
         OnEditingChanged();
     }
 
