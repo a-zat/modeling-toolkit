@@ -255,6 +255,24 @@ public sealed class TabsTests : IDisposable
     }
 
     [Fact]
+    public async Task AnImportGoesWhereTheDocumentIsWorkedOnInTheCopyOfTheBlockShown()
+    {
+        await OpenParts();
+        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        WorkspaceViewModel block = _viewModel.ActiveWorkspace;
+        int blocks = _viewModel.Document!.Blocks.Count;
+
+        await _viewModel.ImportAsync(_path); // the parts again
+
+        Assert.Equal(2, block.Root!.Entities.Count);
+        Assert.Same(_box, Assert.Single(_left.Block.Entities)); // the model is as it was
+        Assert.Equal(blocks, _viewModel.Document.Blocks.Count);
+        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
+        Assert.Equal(2, _left.Block.Entities.Count);
+        Assert.True(_viewModel.Document.Blocks.Count > blocks); // those it brought
+    }
+
+    [Fact]
     public async Task OpeningAnotherDocumentClosesTheTabsOfTheBlocks()
     {
         await OpenParts();
