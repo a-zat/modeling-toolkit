@@ -109,10 +109,14 @@ internal sealed class ViewportScene
     /// <summary>What the scene left out when it was made: the shapes that could not be turned into triangles, and why.</summary>
     public IReadOnlyList<string> Warnings => _warnings;
 
-    /// <summary>Makes the scene of a document, tessellating its shapes in parallel.</summary>
-    public static ViewportScene Of(Document document)
+    /// <summary>
+    /// Makes the scene of a block, the model of a document or another of its blocks, tessellating its shapes in
+    /// parallel.
+    /// </summary>
+    public static ViewportScene Of(Block root)
     {
-        var scene = new ViewportScene(document.Root);
+        ArgumentNullException.ThrowIfNull(root);
+        var scene = new ViewportScene(root);
         List<BrepEntity> shapes = scene.ReachedShapes();
         var results = new ShapeMesh[shapes.Count];
         Parallel.For(0, shapes.Count, index => results[index] = Tessellate(shapes[index], shapes[index].Shape));

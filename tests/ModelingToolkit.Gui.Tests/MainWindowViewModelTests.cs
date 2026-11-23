@@ -219,7 +219,7 @@ public sealed class MainWindowViewModelTests
         document.Root.Entities.Add(new BrepEntity(
             kernel, kernel.MakeBox(100, 200, 300), Enumerable.Range(0, 6).ToDictionary(face => face, _ => steel)));
         document.Root.Entities.Add(new BrepEntity(kernel, kernel.MakeBox(10, 10, 10)) { Name = "Cube" });
-        viewModel.ActiveWorkspace.ModelTree.Show(document);
+        viewModel.ActiveWorkspace.ModelTree.Show(document.Root);
 
         ModelNodeViewModel model = viewModel.ActiveWorkspace.ModelTree.Model!;
         ModelNodeViewModel geometry = Assert.Single(model.Children);

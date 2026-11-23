@@ -41,7 +41,7 @@ public sealed class OutlineMenuTests(HeadlessSession headless)
                 Layout();
             }
 
-            Grid project = RowOf(node => node.IsModel);
+            Grid project = RowOf(node => node.IsRoot);
             Click(project, MouseButton.Right);
             bool projectMenu = project.ContextMenu!.IsOpen;
 

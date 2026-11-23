@@ -249,7 +249,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     [RelayCommand]
     private void StartRename(ModelNodeViewModel? node)
     {
-        if (node is { HasEntity: true } or { IsModel: true } && Edit is not null)
+        if (node is { HasEntity: true } or { IsRoot: true } && Edit is not null)
         {
             node.EditedName = node.Name;
             node.IsRenaming = true;
@@ -270,9 +270,9 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         {
             return;
         }
-        if (node.IsModel && node.Document is { } model)
+        if (node is { IsRoot: true, Block: { } root })
         {
-            Edit?.Invoke(new RenameBlockCommand(model.Root, name)); // the name of the model
+            Edit?.Invoke(new RenameBlockCommand(root, name)); // the name of the model, or of the block
         }
         else if (node.Entity is { } entity)
         {
@@ -292,13 +292,17 @@ public sealed partial class ModelTreeViewModel : ObservableObject
 
     private Document? _document;
 
-    /// <summary>Shows the structure of a document, and follows its changes.</summary>
-    public void Show(Document? document)
+    /// <summary>
+    /// Shows the structure of a block, the model of a document or another of its blocks, and follows the changes of the
+    /// document; nothing for null.
+    /// </summary>
+    public void Show(Block? root)
     {
         if (_document is not null)
         {
             _document.Changed -= OnDocumentChanged;
         }
+        Document? document = root?.Document;
         _document = document;
         if (document is not null)
         {
@@ -307,7 +311,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
 
         SelectedNode = null;
         _context = null;
-        Model = document is null ? null : ModelNodeViewModel.ForDocument(document);
+        Model = root is null ? null : ModelNodeViewModel.ForRoot(root);
     }
 
     partial void OnModelChanged(ModelNodeViewModel? oldValue, ModelNodeViewModel? newValue)

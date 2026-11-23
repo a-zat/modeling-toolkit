@@ -4,22 +4,40 @@ using ModelingToolkit.Core.Model;
 namespace ModelingToolkit.Core.Editing;
 
 /// <summary>
-/// The faces, edges and vertices selected in a document, in the order they were selected, each once. An element stays
-/// selected while its entities are in the document along its path and its shape is the one it was selected on: the
-/// changes of the document that take this away unselect it, as the same index may then be another element.
+/// The faces, edges and vertices selected in a block of a document, its model or another, in the order they were
+/// selected, each once; their paths start from that block. An element stays selected while its entities are in the
+/// document along its path and its shape is the one it was selected on: the changes of the document that take this away
+/// unselect it, as the same index may then be another element.
 /// </summary>
-public sealed class ElementSelection
+public sealed class ElementSelection : IDisposable
 {
     private readonly Document _document;
+    private readonly Block _root;
     private readonly List<(ElementReference Element, IKernelShape Shape)> _selected = [];
 
-    /// <summary>An empty selection of the elements of a document, which follows its changes from now on.</summary>
+    /// <summary>An empty selection of the elements of the model of a document, which follows its changes until disposed.</summary>
     public ElementSelection(Document document)
+        : this(document, (document ?? throw new ArgumentNullException(nameof(document))).Root)
+    {
+    }
+
+    /// <summary>An empty selection of the elements of a block of a document, which follows its changes until disposed.</summary>
+    /// <exception cref="ArgumentException">The block is not the model or one of the blocks of the document.</exception>
+    public ElementSelection(Document document, Block root)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(root);
+        if (root.Document != document)
+        {
+            throw new ArgumentException("The root is not a block of the document.", nameof(root));
+        }
         _document = document;
+        _root = root;
         document.Changed += OnDocumentChanged;
     }
+
+    /// <summary>Stops following the changes of the document.</summary>
+    public void Dispose() => _document.Changed -= OnDocumentChanged;
 
     public IReadOnlyList<ElementReference> Elements => _selected.Select(entry => entry.Element).ToArray();
 
@@ -103,10 +121,10 @@ public sealed class ElementSelection
         }
     }
 
-    // Each entity of the path in the block of the one before it, the first one in the model.
+    // Each entity of the path in the block of the one before it, the first one in the root.
     private bool IsInDocument(IReadOnlyList<Entity> path)
     {
-        Block block = _document.Root;
+        Block block = _root;
         for (int i = 0; i < path.Count; i++)
         {
             if (!ReferenceEquals(path[i].Owner, block) || block.Document != _document)

@@ -13,6 +13,7 @@ namespace ModelingToolkit.Gui.ViewModels;
 public sealed partial class LayersViewModel : ObservableObject
 {
     private Document? _document;
+    private Block? _root;
     private bool _stale;
 
     /// <summary>The layers, then the entities on none.</summary>
@@ -51,13 +52,18 @@ public sealed partial class LayersViewModel : ObservableObject
         }
     }
 
-    /// <summary>Shows the layers of a document, and follows its changes; none for null.</summary>
-    public void Show(Document? document)
+    /// <summary>
+    /// Shows the layers of a document with the entities on them of one of its blocks, its model or another, and follows
+    /// the changes of the document; none for null.
+    /// </summary>
+    public void Show(Block? root)
     {
         if (_document is not null)
         {
             _document.Changed -= OnDocumentChanged;
         }
+        _root = root;
+        Document? document = root?.Document;
         _document = document;
         if (document is not null)
         {
@@ -171,7 +177,7 @@ public sealed partial class LayersViewModel : ObservableObject
             .ToDictionary(row => row.Layer!, ReferenceEqualityComparer.Instance as IEqualityComparer<Layer>);
         bool noneExpanded = Rows.FirstOrDefault(row => row.Layer is null)?.IsExpanded ?? false;
         Rows.Clear();
-        if (_document is not { } document)
+        if (_document is not { } document || _root is not { } root)
         {
             return;
         }
@@ -198,7 +204,7 @@ public sealed partial class LayersViewModel : ObservableObject
                 path.RemoveAt(path.Count - 1);
             }
         }
-        Visit(document.Root, 0);
+        Visit(root, 0);
 
         foreach (Layer layer in document.Layers)
         {
@@ -208,7 +214,7 @@ public sealed partial class LayersViewModel : ObservableObject
             };
             Rows.Add(row);
         }
-        List<LayerItemViewModel> none = [.. document.Root.Entities.Where(entity => entity.Layer is null)
+        List<LayerItemViewModel> none = [.. root.Entities.Where(entity => entity.Layer is null)
             .Select(entity => Item([entity]))];
         Rows.Add(new LayerRowViewModel(null, none) { IsExpanded = noneExpanded });
     }

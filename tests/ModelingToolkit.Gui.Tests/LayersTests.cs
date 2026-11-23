@@ -42,7 +42,7 @@ public sealed class LayersTests
     public void The_outline_by_layer_lists_what_is_on_each_layer_and_then_the_model_space_on_none()
     {
         var layers = new LayersViewModel { Edit = Edit, IsShown = true };
-        layers.Show(_document);
+        layers.Show(_document.Root);
         _session.Execute(new SetLayerCommand([_table], _living));
 
         Assert.Equal(["Living room", "No layer"], layers.Rows.Select(row => row.Name));
@@ -70,7 +70,7 @@ public sealed class LayersTests
     public void A_layer_added_is_named_apart_and_renamed_from_its_row()
     {
         var layers = new LayersViewModel { Edit = Edit, IsShown = true };
-        layers.Show(_document);
+        layers.Show(_document.Root);
 
         layers.AddLayerCommand.Execute(null);
         LayerRowViewModel added = layers.Rows[1];
@@ -86,7 +86,7 @@ public sealed class LayersTests
     public void The_properties_put_the_entities_selected_on_a_layer_and_show_the_one_from_above()
     {
         var tree = new ModelTreeViewModel { Edit = Edit };
-        tree.Show(_document);
+        tree.Show(_document.Root);
         var properties = new PropertiesViewModel { Edit = Edit };
         properties.Know(_document, DocumentStatistics.Of(_document));
         ModelNodeViewModel table = tree.Model!.Children[0];
@@ -114,11 +114,11 @@ public sealed class LayersTests
     public void The_3D_view_leaves_out_what_is_on_a_hidden_layer_with_what_it_places()
     {
         _table.Layer = _living;
-        int all = ViewportScene.Of(_document).Instances.Count;
+        int all = ViewportScene.Of(_document.Root).Instances.Count;
 
         _living.IsHidden = true;
 
         Assert.Equal(3, all); // the table, its chair and the floor
-        Assert.Single(ViewportScene.Of(_document).Instances);
+        Assert.Single(ViewportScene.Of(_document.Root).Instances);
     }
 }

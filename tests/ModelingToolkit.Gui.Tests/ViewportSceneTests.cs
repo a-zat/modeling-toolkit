@@ -17,7 +17,7 @@ public sealed class ViewportSceneTests
         Document document = new GltfReader().Read(Paths.Asset("gltf", "CesiumMilkTruck.glb"), []);
         DocumentStatistics statistics = DocumentStatistics.Of(document);
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(statistics.Meshes, scene.Meshes.Count);
         Assert.Equal(statistics.PlacedMeshes, scene.Instances.Count);
@@ -39,7 +39,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(first);
         document.Root.Entities.Add(second);
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(2, scene.Meshes.Count);
         Assert.All(scene.Meshes, mesh => Assert.NotEmpty(mesh!.Triangles));
@@ -70,7 +70,7 @@ public sealed class ViewportSceneTests
         };
         var document = new Document();
         document.Root.Entities.Add(new BlockReference(inner, Transform.Identity));
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
         var viewer = new RecordingViewer();
 
         scene.ShowIn(viewer, []);
@@ -91,8 +91,8 @@ public sealed class ViewportSceneTests
         var large = new Document();
         large.Root.Entities.Add(new BrepEntity(kernel, kernel.MakeSphere(2000)));
 
-        int smallTriangles = ViewportScene.Of(small).Meshes.Single()!.Triangles.Length;
-        int largeTriangles = ViewportScene.Of(large).Meshes.Single()!.Triangles.Length;
+        int smallTriangles = ViewportScene.Of(small.Root).Meshes.Single()!.Triangles.Length;
+        int largeTriangles = ViewportScene.Of(large.Root).Meshes.Single()!.Triangles.Length;
 
         Assert.True(smallTriangles > 100);
         Assert.Equal(smallTriangles, largeTriangles);
@@ -106,7 +106,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(new BrepEntity(kernel, kernel.MakeBox(10, 20, 30)));
         document.Root.Entities.Add(Square());
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(2, scene.Meshes.Count);
         Assert.Equal(12, scene.MeshEdges[0]!.Count);
@@ -121,7 +121,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(new BrepEntity(kernel, kernel.MakeBox(1, 1, 1)) { Name = "Broken" });
         document.Root.Entities.Add(Square());
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Single(scene.Instances);
         Assert.Equal([$"Broken cannot be shown: {FailingKernel.Reason}"], scene.Warnings);
@@ -139,7 +139,7 @@ public sealed class ViewportSceneTests
             Name = "Empty",
         });
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Empty(scene.Instances);
         Assert.Equal(["Empty cannot be shown: it has no geometry."], scene.Warnings);
@@ -164,7 +164,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(new BlockReference(block, Transform.Identity));
         document.Root.Entities.Add(new BlockReference(block, Transform.Translation(100, 0, 0)));
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(16 + 1, scene.Meshes.Count); // the sphere once, for its two placements
         Assert.Equal(16 + 2, scene.Instances.Count);
@@ -188,7 +188,7 @@ public sealed class ViewportSceneTests
         var document = new Document();
         document.Root.Entities.Add(new BlockReference(axle, Transform.Translation(0, 2000, 300)));
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Single(scene.Meshes);
         Assert.Equal(
@@ -209,7 +209,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(new BlockReference(outer, Transform.Identity));
         document.Root.Entities.Add(Square());
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Material none = ViewportScene.DefaultMaterial;
         Assert.Equal([none, own, none, own, none], scene.Instances.Select(instance => scene.Materials[instance.Material]));
@@ -227,7 +227,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(Square(second));
         document.Root.Entities.Add(Square(new Material("Plain")));
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal([first, second, scene.Materials[2]], scene.Materials);
         Assert.Equal([texture], scene.Textures);
@@ -249,7 +249,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(rear);
         document.Root.Entities.Add(body);
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(0..5, scene.InstancesOf([]));
         Assert.Equal(0..2, scene.InstancesOf([front]));
@@ -275,7 +275,7 @@ public sealed class ViewportSceneTests
         document.Root.Entities.Add(rear);
         document.Root.Entities.Add(body);
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal([rear, right, wheel.Entities[0]], scene.PathOf(3));
         Assert.Equal([body], scene.PathOf(4));
@@ -295,7 +295,7 @@ public sealed class ViewportSceneTests
         var document = new Document();
         document.Root.Entities.Add(reference);
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Equal(default, scene.InstancesOf([square]));
         Assert.Equal(default, scene.InstancesOf([reference, square, square]));
@@ -308,7 +308,7 @@ public sealed class ViewportSceneTests
         var document = new Document();
         document.Root.Entities.Add(new MeshEntity([new Point3d(0, 0, 0)], []));
 
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         Assert.Empty(scene.Meshes);
         Assert.Empty(scene.Instances);

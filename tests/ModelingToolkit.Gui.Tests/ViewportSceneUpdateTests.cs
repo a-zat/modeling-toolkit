@@ -343,7 +343,7 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
 
     private static (ViewportScene Scene, RecordingViewer Viewer) Show(Document document)
     {
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
         var viewer = new RecordingViewer();
         scene.ShowIn(viewer, scene.Textures.Select(_ => (TextureImage?)null).ToArray());
         viewer.Forget();

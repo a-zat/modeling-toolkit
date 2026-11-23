@@ -143,7 +143,7 @@
         </ItemsControl>
       </Border>
 
-      <viewport:ViewportView x:Name="Viewport" Grid.Column="1" Document="{Binding ActiveWorkspace.Document}"
+      <viewport:ViewportView x:Name="Viewport" Grid.Column="1" Root="{Binding ActiveWorkspace.Root}"
                              Selection="{Binding ActiveWorkspace.EmphasizedPath}"
                              InputCommand="{Binding ActiveWorkspace.ViewInputCommand}"
                              IsWindowSelectionEnabled="{Binding ActiveWorkspace.IsSelecting}" EditPath="{Binding ActiveWorkspace.EditPath}"

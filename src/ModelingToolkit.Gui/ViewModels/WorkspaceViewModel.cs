@@ -13,9 +13,9 @@ using ModelingToolkit.Gui.Viewport;
 namespace ModelingToolkit.Gui.ViewModels;
 
 /// <summary>
-/// Where the window works on a document: its root block, the model, shown in a 3D view of its own, with what is
-/// selected there, the tools that edit it and what they show over the view, the outline and the properties of what it
-/// holds, and the walk through it. The window keeps the document, its files and the settings, which it shares with its
+/// Where the window works on a document: a root block, the model or another block of the document, shown in a 3D view
+/// of its own, with what is selected there, the tools that edit it and what they show over the view, the outline and
+/// the properties of what it holds, and the walk through it. The paths of the entities start from the root. The window keeps the document, its files and the settings, which it shares with its
 /// workspaces, and the commands of its menus, which act on the active one.
 /// </summary>
 public sealed partial class WorkspaceViewModel : ObservableObject
@@ -113,6 +113,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     [ObservableProperty]
     public partial Document? Document { get; private set; }
 
+    /// <summary>The block the workspace shows and edits, with what it holds; null before a document is open.</summary>
+    [ObservableProperty]
+    public partial Block? Root { get; private set; }
+
     /// <summary>The animations of the document, which play in every workspace.</summary>
     private AnimationsViewModel Animations => _shell.Animations;
 
@@ -140,14 +144,20 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Shows a document, edited through a session, from its model, with nothing selected and the walk stopped; the
-    /// active tool starts again on it.
+    /// Shows a block of a document edited through a session, its model or another, with nothing selected and the walk
+    /// stopped; the active tool starts again on it.
     /// </summary>
-    /// <param name="statistics">What the document holds, which the properties of the model show.</param>
-    public void Show(EditSession session, DocumentStatistics statistics)
+    /// <param name="statistics">What the document holds, which the properties of the root show.</param>
+    /// <exception cref="ArgumentException">The block is not the model or one of the blocks of the document.</exception>
+    public void Show(EditSession session, Block root, DocumentStatistics statistics)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(root);
         Document document = session.Document;
+        if (root.Document != document)
+        {
+            throw new ArgumentException("The root is not a block of the document.", nameof(root));
+        }
         if (Session is not null)
         {
             Session.Changed -= OnSessionChanged;
@@ -164,6 +174,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (Elements is not null)
         {
             Elements.Changed -= OnElementsChanged;
+            Elements.Dispose();
         }
         if (Context is not null)
         {
@@ -171,10 +182,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             Context.Dispose(); // it follows the document closed no more
         }
         // Before the properties, which show the elements that remain after a change.
-        Elements = new ElementSelection(document);
+        Elements = new ElementSelection(document, root);
         Elements.Changed += OnElementsChanged;
         SelectedElements = [];
-        Context = new EditContext(document);
+        Context = new EditContext(document, root);
         Context.Changed += OnContextChanged;
         _lastHover = null; // of the previous document
         OnContextChanged(this, EventArgs.Empty);
@@ -189,12 +200,13 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Properties.Know(document, statistics);
         _viewPoints = null;
         // The changes of the document are those that subscribed before, the model tree first, already know.
-        ModelTree.Show(document);
-        Layers.Show(document);
+        ModelTree.Show(root);
+        Layers.Show(root);
         document.Changed += OnDocumentEdited;
         session.Changed += OnSessionChanged;
         ShowProperties(); // of the model, nothing being selected
         Document = document;
+        Root = root;
         UpdateBeacons();
     }
 
@@ -1151,7 +1163,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     private List<(AnchorEntity Anchor, BlockReference[] Chain)>? _viewPoints;
 
-    // The points of view of the document, each with the references from the model to the one holding it, once for every
+    // The points of view of the root, each with the references from the root to the one holding it, once for every
     // place it is in; found again after a change of the document.
     private List<(AnchorEntity Anchor, BlockReference[] Chain)> ViewPoints()
     {
@@ -1177,9 +1189,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
                 }
             }
         }
-        if (Document is { } document)
+        if (Root is { } root)
         {
-            Walk(document.Root);
+            Walk(root);
         }
         return _viewPoints = found;
     }

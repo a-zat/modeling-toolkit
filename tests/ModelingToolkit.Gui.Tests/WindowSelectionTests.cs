@@ -31,7 +31,7 @@ public sealed class WindowSelectionTests
         var box = new BrepEntity(_kernel, _kernel.MakeBox(100, 100, 100));
         var document = new Document();
         document.Root.Entities.Add(box);
-        var scene = ViewportScene.Of(document);
+        var scene = ViewportScene.Of(document.Root);
 
         List<ElementReference> all = scene.ElementsIn([], FromAbove, new WindowArea(-10, -10, 110, 110), crossing: false);
         Assert.Equal(6, all.Count(element => element.Kind == ElementKind.Face));

@@ -16,6 +16,7 @@ using BlockReference = ModelingToolkit.Core.Model.BlockReference;
 using BoundingBox = ModelingToolkit.Core.Geometry.BoundingBox;
 using BrepEntity = ModelingToolkit.Core.Model.BrepEntity;
 using Transform = ModelingToolkit.Core.Geometry.Transform;
+using Block = ModelingToolkit.Core.Model.Block;
 using Document = ModelingToolkit.Core.Model.Document;
 using DocumentChange = ModelingToolkit.Core.Model.DocumentChange;
 using ElementReference = ModelingToolkit.Core.Model.ElementReference;
@@ -32,8 +33,8 @@ namespace ModelingToolkit.Gui.Viewport;
 /// </summary>
 public sealed class ViewportView : Border, IViewCamera
 {
-    public static readonly StyledProperty<Document?> DocumentProperty =
-        AvaloniaProperty.Register<ViewportView, Document?>(nameof(Document));
+    public static readonly StyledProperty<Block?> RootProperty =
+        AvaloniaProperty.Register<ViewportView, Block?>(nameof(Root));
 
     public static readonly StyledProperty<IReadOnlyList<Entity>?> SelectionProperty =
         AvaloniaProperty.Register<ViewportView, IReadOnlyList<Entity>?>(nameof(Selection));
@@ -376,11 +377,14 @@ public sealed class ViewportView : Border, IViewCamera
         set => SetValue(OverlayProperty, value);
     }
 
-    /// <summary>The document shown, which replaces the previous one; the camera turns to it.</summary>
-    public Document? Document
+    /// <summary>
+    /// The block shown, the model of a document or another of its blocks, which replaces the one shown before; the
+    /// camera turns to it. The paths of what is picked and selected start from it.
+    /// </summary>
+    public Block? Root
     {
-        get => GetValue(DocumentProperty);
-        set => SetValue(DocumentProperty, value);
+        get => GetValue(RootProperty);
+        set => SetValue(RootProperty, value);
     }
 
     /// <summary>
@@ -522,9 +526,9 @@ public sealed class ViewportView : Border, IViewCamera
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == DocumentProperty)
+        if (change.Property == RootProperty)
         {
-            Follow(Document);
+            Follow(Root?.Document);
             _ = ShowDocumentAsync();
         }
         else if (change.Property == HighlightedElementsProperty && _shownScene is { } shown)
@@ -913,7 +917,7 @@ public sealed class ViewportView : Border, IViewCamera
             if (walking && _walk is null)
             {
                 _orbitCamera = viewer.GetCamera();
-                double floor = Document?.GetBoundingBox() is { IsEmpty: false } box ? box.Min.Z : 0;
+                double floor = Root?.GetBoundingBox() is { IsEmpty: false } box ? box.Min.Z : 0;
                 _walk = WalkCamera.Enter(_orbitCamera, floor, WalkSettings, WalkStart);
                 _beaconsSeen = null;
                 _walk.Limit = LimitWalk;
@@ -1199,16 +1203,16 @@ public sealed class ViewportView : Border, IViewCamera
         }
 
         int shown = ++_shownDocuments;
-        Document? document = Document;
+        Block? root = Root;
         (ViewportScene Scene, TextureImage?[] Images)? prepared = null;
         IReadOnlyList<string> warnings = [];
         try
         {
-            if (document is not null)
+            if (root is not null)
             {
                 prepared = await Task.Run(() =>
                 {
-                    var scene = ViewportScene.Of(document);
+                    var scene = ViewportScene.Of(root);
                     return (scene, scene.Textures.Select(TextureImage.Decode).ToArray());
                 });
                 warnings = prepared.Value.Scene.Warnings;
@@ -1319,7 +1323,7 @@ public sealed class ViewportView : Border, IViewCamera
     // The ground lies under the model, wide enough to reach the horizon from it.
     private bool ApplyEnvironment(OcctViewer viewer)
     {
-        BoundingBox box = Document?.GetBoundingBox() ?? BoundingBox.Empty;
+        BoundingBox box = Root?.GetBoundingBox() ?? BoundingBox.Empty;
         double height = box.IsEmpty ? 0 : box.Min.Z;
         double size = box.IsEmpty ? 100_000 : Math.Max(100_000, 40 * (box.Max - box.Min).Length);
         viewer.SetEnvironment(Environment, height, size);

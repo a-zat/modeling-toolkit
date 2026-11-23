@@ -70,16 +70,16 @@ public sealed partial class PropertiesViewModel : ObservableObject
     /// <summary>The name of the entity, as typed: setting it renames the entity, or takes its name away when empty.</summary>
     public string EditedName
     {
-        get => _node is { IsModel: true, Document: { } model } ? model.Root.Name : _node?.Entity?.Name ?? string.Empty;
+        get => _node is { IsRoot: true, Block: { } root } ? root.Name : _node?.Entity?.Name ?? string.Empty;
         set
         {
             string? name = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            if (_node is { IsModel: true, Document: { } model })
+            if (_node is { IsRoot: true, Block: { } root })
             {
-                // The model has the name of its scene in glTF: it always has one.
-                if (name is not null && name != model.Root.Name)
+                // The model has the name of its scene in glTF, a block the name it is listed by: they always have one.
+                if (name is not null && name != root.Name)
                 {
-                    Edit?.Invoke(new RenameBlockCommand(model.Root, name));
+                    Edit?.Invoke(new RenameBlockCommand(root, name));
                 }
             }
             else if (_node?.Entity is { } entity && name != entity.Name)
@@ -424,7 +424,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
     {
         _node = node;
         IsRenaming = false;
-        IsEditable = node?.Entity is not null || node is { IsModel: true };
+        IsEditable = node?.Entity is not null || node is { IsRoot: true };
         HasBlock = node?.Entity is BlockReference;
         ShowsMovement = node?.Entity is BlockReference;
         OnPropertyChanged(nameof(BlockName));
@@ -442,7 +442,8 @@ public sealed partial class PropertiesViewModel : ObservableObject
         Kind = node switch
         {
             null => string.Empty,
-            { IsModel: true } => "Project",
+            { IsRoot: true, Block: { } root } when root.Document?.Root == root => "Project",
+            { IsRoot: true } => "Block",
             { IsGeometry: true, Block: { } geometryBlock } => $"of {geometryBlock.Name}",
             { IsReference: true } => "Component",
             { IsMesh: true } => "Mesh",

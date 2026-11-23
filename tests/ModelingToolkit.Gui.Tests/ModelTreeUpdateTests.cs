@@ -22,7 +22,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(new BlockReference(room, Transform.Translation(100, 0, 0)));
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
         ModelNodeViewModel dragged = tree.Model!.Children[0].Children[0];
 
         Assert.True(tree.CanMoveInto(dragged, tree.Model));
@@ -57,7 +57,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(new BlockReference(room, Transform.Identity));
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
         IReadOnlyList<ModelNodeViewModel> nodes = tree.Model!.Children[0].Children;
         tree.SelectedNodes.Add(nodes[0]);
         tree.SelectedNodes.Add(nodes[2]);
@@ -100,7 +100,7 @@ public sealed class ModelTreeUpdateTests
         }
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
         tree.SelectedNodes.Add(tree.Model!.Children[0]);
         tree.SelectedNodes.Add(tree.Model.Children[2]);
 
@@ -127,7 +127,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(c);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
         // The meshes of the model are listed under one geometry node.
         IReadOnlyList<ModelNodeViewModel> meshes = tree.Model!.Children.Single(node => node.IsGeometry).Children;
         tree.SelectedNodes.Add(meshes[0]);
@@ -166,7 +166,7 @@ public sealed class ModelTreeUpdateTests
                 return Task.FromResult(answer);
             },
         };
-        tree.Show(document);
+        tree.Show(document.Root);
 
         await tree.DeleteCommand.ExecuteAsync(tree.Model!.Children[1]); // the empty one
         Assert.Empty(asked);
@@ -191,7 +191,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(original);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
 
         tree.DuplicateCommand.Execute(tree.Model!.Children[0]);
 
@@ -214,7 +214,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(reference);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
         var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
-        tree.Show(document);
+        tree.Show(document.Root);
         ModelNodeViewModel node = tree.Model!.Children[0];
 
         tree.ToggleVisibleCommand.Execute(node);
@@ -254,7 +254,7 @@ public sealed class ModelTreeUpdateTests
         document.Blocks.Add(wheel);
         document.Root.Entities.Add(reference);
         var tree = new ModelTreeViewModel();
-        tree.Show(document);
+        tree.Show(document.Root);
         ModelNodeViewModel model = tree.Model!;
         ModelNodeViewModel referenceNode = model.Children[0];
         referenceNode.IsExpanded = true;
@@ -293,7 +293,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(reference);
         document.Root.Entities.Add(Square());
         var tree = new ModelTreeViewModel();
-        tree.Show(document);
+        tree.Show(document.Root);
         tree.SelectCommand.Execute(new Entity[] { reference, wheel.Entities[0] });
         Assert.NotNull(tree.SelectedNode);
 
@@ -315,7 +315,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(reference);
         document.Root.Entities.Add(body);
         var tree = new ModelTreeViewModel();
-        tree.Show(document);
+        tree.Show(document.Root);
         ModelNodeViewModel model = tree.Model!;
 
         wheel.Name = "Front wheel";

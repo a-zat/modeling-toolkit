@@ -989,7 +989,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Session.Changed += OnSessionChanged;
         Document = document;
         Animations.Show(document);
-        ActiveWorkspace.Show(Session, statistics);
+        ActiveWorkspace.Show(Session, document.Root, statistics);
         OnEditingChanged();
     }
 

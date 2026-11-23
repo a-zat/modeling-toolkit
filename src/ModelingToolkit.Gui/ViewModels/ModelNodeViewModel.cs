@@ -72,13 +72,14 @@ public sealed partial class ModelNodeViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<Entity> Path { get; }
 
-    /// <summary>The document, for the model node only.</summary>
+    /// <summary>The document, for the root node only.</summary>
     public Document? Document { get; }
 
-    /// <summary>The block whose entities the node shows: of the model, of a reference, or of a geometry.</summary>
+    /// <summary>The block whose entities the node shows: of the root, of a reference, or of a geometry.</summary>
     public Block? Block => _block;
 
-    public bool IsModel => Document is not null;
+    /// <summary>Whether the node is the root of the tree: the model, or the block shown on its own.</summary>
+    public bool IsRoot => Document is not null;
 
     /// <summary>Whether the node is the geometry of a block: its entities that are not references.</summary>
     public bool IsGeometry { get; }
@@ -101,7 +102,7 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         : "Move out";
 
     /// <summary>Whether a block can be added under the node: the model's, or a reference's.</summary>
-    public bool CanHoldBlocks => (IsModel || IsReference) && Block is not null;
+    public bool CanHoldBlocks => (IsRoot || IsReference) && Block is not null;
 
     /// <summary>The detail after the name, with the space between them; empty for none.</summary>
     public string DetailSpaced => string.IsNullOrEmpty(Detail) ? string.Empty : "  " + Detail;
@@ -137,8 +138,14 @@ public sealed partial class ModelNodeViewModel : ObservableObject
 
     public IReadOnlyList<ModelNodeViewModel> Children => _children ??= BuildChildren([]);
 
-    public static ModelNodeViewModel ForDocument(Document document) =>
-        new(document.Root.Name, null, null, [], document.Root, document) { IsExpanded = true };
+    /// <summary>The root of a tree: a block of a document, its model or another, open.</summary>
+    /// <exception cref="ArgumentException">The block is in no document.</exception>
+    public static ModelNodeViewModel ForRoot(Block root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        Document document = root.Document ?? throw new ArgumentException("The block is in no document.", nameof(root));
+        return new(root.Name, null, null, [], root, document) { IsExpanded = true };
+    }
 
     /// <summary>
     /// Follows a change of the document in the part of the tree built so far: the children of the nodes of a block
@@ -169,7 +176,7 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(IsVisible)); // its layer shown or hidden
         }
-        else if (IsModel && change is Core.Model.PropertyChanged { Target: Block block } && ReferenceEquals(block, _block))
+        else if (IsRoot && change is Core.Model.PropertyChanged { Target: Block block } && ReferenceEquals(block, _block))
         {
             Name = block.Name; // the model is renamed
         }
