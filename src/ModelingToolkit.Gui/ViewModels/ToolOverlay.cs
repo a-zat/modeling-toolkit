@@ -64,7 +64,7 @@ internal static class ToolOverlay
     public static string NameOf(Inference inference)
     {
         ArgumentNullException.ThrowIfNull(inference);
-        return inference is { OfObject: true, Kind: InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ }
+        string name = inference is { OfObject: true, Kind: InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ }
             ? inference.Kind switch
             {
                 InferenceKind.AxisX => "On local red axis",
@@ -72,6 +72,10 @@ internal static class ToolOverlay
                 _ => "On local blue axis",
             }
             : NameOf(inference.Kind);
+        // Where an axis crosses an edge: on both.
+        return inference is { Kind: InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ, Edges: not null }
+            ? $"{name}, on edge"
+            : name;
     }
 
     /// <summary>The name of a kind of point, as the 3D view shows it next to the point.</summary>

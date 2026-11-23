@@ -214,4 +214,21 @@ public sealed class InferenceEngineTests
     }
 
     private static Point3d Round(Point3d point) => new(Math.Round(point.X, 6), Math.Round(point.Y, 6), Math.Round(point.Z, 6));
+
+    [Fact]
+    public void Where_an_axis_from_the_point_drawn_from_crosses_the_edge_under_the_pointer_it_is_on_both()
+    {
+        // An edge along Y at x = 500; drawing from (0, 300) along the red axis, the pointer a little off it on the edge.
+        var edge = new Inference(InferenceKind.OnEdge, new Point3d(500, 304, 0), null, Vector3d.UnitY,
+            Inference.Segment(new Point3d(500, 0, 0), new Point3d(500, 1000, 0)));
+
+        Inference? across = _engine.AcrossEdge(Down(500, 304), new Point3d(0, 300, 0), edge);
+
+        Assert.NotNull(across);
+        Assert.Equal(InferenceKind.AxisX, across.Kind);
+        Assert.Equal(new Point3d(500, 300, 0), across.Point); // square to the red axis, on the edge
+        Assert.Same(edge.Edges, across.Edges);
+        Assert.Null(_engine.AcrossEdge(Down(500, 340), new Point3d(0, 300, 0), edge)); // far from where they cross
+        Assert.Null(_engine.AcrossEdge(Down(500, 304), new Point3d(0, 300, 0), edge with { Direction = null }));
+    }
 }

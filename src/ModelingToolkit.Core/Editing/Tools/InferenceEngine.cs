@@ -206,6 +206,64 @@ public sealed class InferenceEngine
         return found;
     }
 
+    /// <summary>
+    /// Drawing from a point, the point of the line of an edge under the pointer where an axis through the point crosses
+    /// it, near the pointer: on the axis and on the edge at once, as a measure square to the axes needs. Null when no
+    /// axis crosses it there. The axes are those of the model and of the object moved (<see cref="ObjectAxes"/>).
+    /// </summary>
+    /// <param name="onEdge">A point on an edge, with the direction of the edge.</param>
+    public Inference? AcrossEdge(PointerRay ray, Point3d from, Inference onEdge)
+    {
+        ArgumentNullException.ThrowIfNull(ray);
+        ArgumentNullException.ThrowIfNull(onEdge);
+        if (onEdge is not { Kind: InferenceKind.OnEdge, Direction: { } direction })
+        {
+            return null;
+        }
+        var axes = new List<(InferenceKind Kind, Vector3d Axis, bool OfObject)>
+        {
+            (InferenceKind.AxisX, Vector3d.UnitX, false), (InferenceKind.AxisY, Vector3d.UnitY, false),
+            (InferenceKind.AxisZ, Vector3d.UnitZ, false),
+        };
+        if (ObjectAxes is [var objectX, var objectY, var objectZ])
+        {
+            axes.AddRange([(InferenceKind.AxisX, objectX, true), (InferenceKind.AxisY, objectY, true),
+                (InferenceKind.AxisZ, objectZ, true)]);
+            axes.RemoveAll(entry => entry.OfObject && axes.Any(other => !other.OfObject && Parallel(other.Axis, entry.Axis)));
+        }
+        Vector3d edge = direction.Normalized();
+        Inference? best = null;
+        double bestUnits = SnapDistance;
+        foreach ((InferenceKind kind, Vector3d axis, bool ofObject) in axes)
+        {
+            Vector3d unit = axis.Normalized();
+            if (Parallel(unit, edge))
+            {
+                continue;
+            }
+            // The closest points of the two lines, which cross where they meet.
+            Vector3d between = from - onEdge.Point;
+            double cosine = unit.Dot(edge), d = unit.Dot(between), e = edge.Dot(between);
+            double denominator = 1 - cosine * cosine;
+            double s = (cosine * e - d) / denominator;
+            Point3d onAxis = from + unit * s;
+            Point3d onLine = onEdge.Point + edge * ((e - cosine * d) / denominator);
+            double size = ray.UnitSizeAt(onAxis);
+            if (Math.Abs(s) < 1e-9 || onAxis.DistanceTo(onLine) > size)
+            {
+                continue; // at the point drawn from, or passing the edge by
+            }
+            Vector3d toPoint = onAxis - ray.Origin;
+            double units = (toPoint - ray.Direction * toPoint.Dot(ray.Direction)).Length / size;
+            if (units < bestUnits)
+            {
+                best = new Inference(kind, onAxis, null, unit, onEdge.Edges) { OfObject = ofObject };
+                bestUnits = units;
+            }
+        }
+        return best;
+    }
+
     // The point closest to the ray within the snap distance, but not behind the face the pointer is on: on the other
     // side of its plane from the camera.
     private Point3d? Nearest(PointerRay ray, IReadOnlyList<Point3d>? vertices, Inference found)
@@ -413,7 +471,8 @@ public sealed class InferenceEngine
                         (Point3d closest, _) = ClosestOnLine(ray, start, along.Normalized());
                         t = Math.Clamp((closest - start).Dot(along) / along.Dot(along), 0, 1);
                     }
-                    return new Inference(InferenceKind.OnEdge, start + along * t);
+                    return new Inference(InferenceKind.OnEdge, start + along * t, null, along.Normalized(),
+                        Inference.Segment(start, end));
                 }
                 return new Inference(InferenceKind.OnEdge, pick.Point);
             }

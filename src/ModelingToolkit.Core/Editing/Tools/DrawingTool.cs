@@ -92,7 +92,12 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
                 InferenceKind.Intersection or InferenceKind.Origin or InferenceKind.Centre) &&
             OnMeshEdge(pick) is { } onEdge)
         {
-            return onEdge;
+            found = onEdge;
+        }
+        // On an edge, drawing from a point: where an axis from the point crosses it, square to the axes.
+        if (locked is null && from is { } start && pick.Ray is { } ray && Inference.AcrossEdge(ray, start, found) is { } across)
+        {
+            return across;
         }
         return found;
     }
