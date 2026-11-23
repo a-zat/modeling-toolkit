@@ -225,37 +225,18 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         node is { Entity: BlockReference, Path.Count: >= 2 } && node.Path[^2] is BlockReference;
 
     /// <summary>Starts editing the name of a node in the outline.</summary>
-    /// <summary>
-    /// Adds an empty block into the block of a node, the root or a component, selected, and opens it to be drawn in;
-    /// without a way to open it, it is named at once.
-    /// </summary>
+    /// <summary>Starts a new block in the block of a node, the root or a component, opened to be drawn in.</summary>
     [RelayCommand]
     private void AddBlock(ModelNodeViewModel? node)
     {
-        if (node is not { CanHoldBlocks: true, Block: { } into } || Model?.Document is not { } document)
+        if (node is { CanHoldBlocks: true, Block: not null })
         {
-            return;
-        }
-        var command = new NewBlockCommand(document, into, "New block");
-        if (Edit?.Invoke(command) != true)
-        {
-            return;
-        }
-        Select([.. node.Path, command.Reference]);
-        if (SelectedNode is not { } added)
-        {
-            return;
-        }
-        node.IsExpanded = true;
-        if (OpenCommand is { } open && open.CanExecute(added))
-        {
-            open.Execute(added);
-        }
-        else
-        {
-            StartRename(added);
+            NewBlock?.Invoke(node);
         }
     }
+
+    /// <summary>Starts a new block in the block of a node, given; set by the workspace.</summary>
+    public Action<ModelNodeViewModel>? NewBlock { get; set; }
 
     [RelayCommand]
     private void StartRename(ModelNodeViewModel? node)

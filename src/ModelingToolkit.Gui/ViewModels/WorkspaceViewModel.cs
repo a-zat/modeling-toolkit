@@ -43,6 +43,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             "Choose an image for the material", [new FileType("Images", [".png", ".jpg", ".jpeg", ".webp"])])
             ?? Task.FromResult<string?>(null);
         ModelTree.OpenCommand = OpenNodeCommand;
+        ModelTree.NewBlock = node => shell.NewBlock(node.Block!, TrailTo(node.Path));
         _toolHost = new ToolHost(this);
         Tools = kernel is null
             ? [new ToolItemViewModel(new SelectTool(), "Icon.Select") { IsActive = true }, Interact()]
@@ -95,7 +96,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         shell.PropertyChanged += OnShellChanged;
     }
 
-    /// <summary>Raised when what can be cut, copied, pasted or deleted may have changed: the selection.</summary>
+    /// <summary>
+    /// Raised when what can be cut, copied, pasted, deleted, undone or saved may have changed: the selection, the edits.
+    /// </summary>
     public event EventHandler? EditingChanged;
 
     /// <summary>Runs the commands that change the document of the workspace, and undoes them; null without a document.</summary>
@@ -175,6 +178,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         IsWalking = false; // the view turns to the new document
         IsPlacingWalk = false;
         Properties.Know(document, root, statistics);
+        Properties.IsOfBlock = Draft is not null || !ReferenceEquals(root, document.Root);
         _viewPoints = null;
         // The changes of the document are those that subscribed before, the model tree first, already know.
         ModelTree.Show(root);
@@ -188,11 +192,45 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         UpdateBeacons();
     }
 
-    /// <summary>The name of the root, which its tab shows.</summary>
-    public string Title => Root?.Name ?? string.Empty;
+    /// <summary>The name of the root, which its tab shows, with a "*" after it when its draft has changes not saved.</summary>
+    public string Title => (Root?.Name ?? string.Empty) + (Draft is { IsModified: true } ? "*" : string.Empty);
 
     /// <summary>Whether the tab can be closed: that of a block, not that of the model, which stays.</summary>
-    public bool CanClose => Root is not null && !ReferenceEquals(Root, Document?.Root);
+    public bool CanClose => Draft is not null || Root is not null && !ReferenceEquals(Root, Document?.Root);
+
+    /// <summary>
+    /// The copy of the block that the workspace edits, saved into the document with Save Block; null when it edits the
+    /// document itself, as the model does, and a block does when its edits apply at once.
+    /// </summary>
+    public BlockDraft? Draft { get; private set; }
+
+    /// <summary>The block of the document the workspace is of: that of its draft, or its root.</summary>
+    public Block? Block => Draft is { } draft ? draft.Original : Root;
+
+    /// <summary>The document the block of the workspace is in, which its edits, or the saving of its draft, change.</summary>
+    public Document? Source => Draft?.Document ?? Document;
+
+    /// <summary>Shows the copy of a block, edited apart until it is saved; the draft shown before is dropped.</summary>
+    public void Show(BlockDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        DropDraft();
+        Draft = draft;
+        draft.OriginalRemoved += OnRootRemoved;
+        Show(draft.Session, draft.Copy.Root, DocumentStatistics.Of(draft.Copy));
+        OnPropertyChanged(nameof(Draft));
+        OnPropertyChanged(nameof(CanClose));
+    }
+
+    private void DropDraft()
+    {
+        if (Draft is { } draft)
+        {
+            draft.OriginalRemoved -= OnRootRemoved;
+            draft.Dispose();
+            Draft = null;
+        }
+    }
 
     /// <summary>The window, whose settings the 3D view of the workspace follows.</summary>
     public MainWindowViewModel Shell => _shell;
@@ -229,6 +267,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Layers.Show(null);
         Animations.PropertyChanged -= OnAnimationsChanged;
         _shell.PropertyChanged -= OnShellChanged;
+        DropDraft();
     }
 
     // From the document shown before.
@@ -275,7 +314,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         UpdateBeacons();
     }
 
-    private void OnSessionChanged(object? sender, EventArgs e) => ShowOverlay();
+    private void OnSessionChanged(object? sender, EventArgs e)
+    {
+        ShowOverlay();
+        OnPropertyChanged(nameof(Title)); // with the "*" of a draft changed
+        EditingChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Frames the whole model in the 3D view.</summary>
     public void FitAll() => Camera?.FitAll();
@@ -937,7 +981,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     private string TrailTo(IEnumerable<Entity> path) => string.Join(" › ", path.OfType<BlockReference>()
         .Select(reference => reference.Name ?? reference.Block.Name).Prepend(Trail.Length > 0 ? Trail : Title));
 
-    /// <summary>Raised when the root is taken away from the document, as by the undo of what added it.</summary>
+    /// <summary>
+    /// Raised when the block is taken away from its document, as by the undo of what added it: the root, or the block
+    /// a draft is of.
+    /// </summary>
     public event EventHandler? RootRemoved;
 
     private void OnRootRemoved(object? sender, EventArgs e) => RootRemoved?.Invoke(this, EventArgs.Empty);

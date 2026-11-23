@@ -309,6 +309,12 @@
   <Style Selector="ListBox.tabs ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Mtk.Surface}" />
   </Style>
+  <Style Selector="Button.tabAction">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
   <Style Selector="Button.tabClose">
     <Setter Property="Width" Value="18" />
     <Setter Property="Height" Value="18" />

@@ -420,6 +420,9 @@ public sealed partial class PropertiesViewModel : ObservableObject
         Show(node);
     }
 
+    /// <summary>Whether the root of the outline is a block, rather than the model of the project.</summary>
+    public bool IsOfBlock { get; set; }
+
     public void Show(ModelNodeViewModel? node)
     {
         _node = node;
@@ -442,8 +445,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
         Kind = node switch
         {
             null => string.Empty,
-            { IsRoot: true, Block: { } root } when root.Document?.Root == root => "Project",
-            { IsRoot: true } => "Block",
+            { IsRoot: true } => IsOfBlock ? "Block" : "Project",
             { IsGeometry: true, Block: { } geometryBlock } => $"of {geometryBlock.Name}",
             { IsReference: true } => "Component",
             { IsMesh: true } => "Mesh",

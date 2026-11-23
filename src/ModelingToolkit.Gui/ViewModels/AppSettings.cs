@@ -12,6 +12,12 @@ public sealed record AppSettings
     /// <summary>Whether files are opened and saved as glTF (.glb) directly, rather than in the native format.</summary>
     public bool UseGlb { get; init; } = true;
 
+    /// <summary>
+    /// Whether a block opened in its tab is edited in the model at once, rather than in a copy saved into it with Save
+    /// Block.
+    /// </summary>
+    public bool ApplyBlockEditsAtOnce { get; init; }
+
     public bool DarkTheme { get; init; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<RenderStyle>))]
