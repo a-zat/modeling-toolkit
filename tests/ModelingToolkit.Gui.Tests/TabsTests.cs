@@ -325,6 +325,18 @@ public sealed class TabsTests : IDisposable
     }
 
     [Fact]
+    public async Task EscapeWithAToolThatDoesNothingGoesBackToTheSelectTool()
+    {
+        await OpenParts();
+        Model.ActivateToolCommand.Execute(Model.Tools[1]); // interact, which has nothing to drop
+
+        _viewModel.EscapeCommand.Execute(null);
+
+        Assert.IsType<Core.Editing.Tools.SelectTool>(Model.ActiveTool);
+        Assert.True(Model.ActiveTool.IsActive);
+    }
+
+    [Fact]
     public async Task EscapeClearsTheSelectionAndStaysInTheTab()
     {
         await OpenParts();

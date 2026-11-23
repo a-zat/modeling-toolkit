@@ -246,6 +246,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             ActiveTool.Deactivate();
             IsPlacingWalk = false;
+            IsWalking = false; // its view lets its viewer go
         }
         else if (Session is not null && !_shell.IsRendered && !ActiveTool.IsActive)
         {
@@ -850,8 +851,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Escape stops what is being placed or walked; otherwise it goes to the active tool, and leaves the block being
-    /// edited if the tool does not take it.
+    /// Escape stops what is being placed or walked; otherwise it drops what the active tool is doing, keeping the tool,
+    /// or, when it is doing nothing, goes back to the select tool, whose Escape clears the selection.
     /// </summary>
     public void Escape()
     {
@@ -875,7 +876,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
         if (ActiveTool is { IsActive: true } tool && tool.Key(ToolKey.Escape, ToolModifiers.None))
         {
-            return;
+            return; // what the tool was doing is dropped; the tool stays
         }
         // What is shown in front of the rest, selected in the outline, goes back among it, still selected.
         if (ModelTree.SelectedNode is not null && !SelectedInView && !_shell.IsRendered)
@@ -883,6 +884,12 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             SelectedInView = true;
             OnPropertyChanged(nameof(EmphasizedPath));
             ShowOverlay();
+            return;
+        }
+        // A tool with nothing to drop gives way to the select tool.
+        if (ActiveTool is not SelectTool && IsEditable && Tools.FirstOrDefault(item => item.Tool is SelectTool) is { } select)
+        {
+            ActivateTool(select);
         }
     }
 
