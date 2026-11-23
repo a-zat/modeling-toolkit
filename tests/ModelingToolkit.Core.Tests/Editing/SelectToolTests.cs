@@ -47,24 +47,14 @@ public sealed class SelectToolTests
     }
 
     [Fact]
-    public void A_shift_click_selects_the_innermost_component_under_the_pointer()
+    public void A_shift_click_adds_a_component_to_the_selection_or_takes_it_out()
     {
-        // A room with a table with a chair, the chair placing the part.
-        var table = new Block("Table");
-        var chair = new BlockReference(_left.Block, Transform.Identity) { Name = "Chair" };
-        table.Entities.Add(chair);
-        var room = new Block("Room");
-        var tableReference = new BlockReference(table, Transform.Identity);
-        room.Entities.Add(tableReference);
-        _document.Blocks.Add(table);
-        _document.Blocks.Add(room);
-        var roomReference = new BlockReference(room, Transform.Identity);
-        _document.Root.Entities.Add(roomReference);
-        ElementReference face = new([roomReference, tableReference, chair, _shape], ElementKind.Face, 0);
+        _tool.Click(On(Face(_left)));
 
-        _tool.Click(On(face, ToolModifiers.Shift));
+        _tool.Click(On(Face(_right), ToolModifiers.Shift));
+        _tool.Click(On(Face(_left), ToolModifiers.Shift));
 
-        Assert.Equal([roomReference, tableReference, chair], _host.SelectedEntity);
+        Assert.Equal([[_right], [_left]], _host.Toggled);
         Assert.Empty(_host.Opened);
     }
 
@@ -117,7 +107,7 @@ public sealed class SelectToolTests
 
         Assert.Equal(
         [
-            "Click to select Left, double-click to open its block",
+            "Click to select Left, Shift-click to add or remove it, double-click to open its block",
             "Click to select the vertex, Shift-click to add or remove it",
             "Click an object to select it",
         ], hints);
@@ -147,6 +137,10 @@ public sealed class SelectToolTests
         public List<BlockReference> Opened { get; } = [];
 
         public void Open(BlockReference reference) => Opened.Add(reference);
+
+        public List<IReadOnlyList<Entity>> Toggled { get; } = [];
+
+        public void ToggleEntity(IReadOnlyList<Entity> path) => Toggled.Add(path);
 
         public void ShowPreview(ToolPreview preview)
         {

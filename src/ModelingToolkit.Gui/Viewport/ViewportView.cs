@@ -43,6 +43,20 @@ public sealed class ViewportView : Border, IViewCamera
     /// <summary>The handle of a drag that goes to the tool, as <see cref="TakesDrags"/> asks.</summary>
     public const int ToolDrag = -2;
 
+    /// <summary>
+    /// Whether the view is turned with the middle button, as with a mouse, panned with Shift and it: the left button is
+    /// then for the tools, a drag with it selecting in a window. Otherwise, as on a trackpad, the left button turns the
+    /// view, and a drag with Command selects in a window.
+    /// </summary>
+    public static readonly StyledProperty<bool> MiddleButtonOrbitsProperty =
+        AvaloniaProperty.Register<ViewportView, bool>(nameof(MiddleButtonOrbits));
+
+    public bool MiddleButtonOrbits
+    {
+        get => GetValue(MiddleButtonOrbitsProperty);
+        set => SetValue(MiddleButtonOrbitsProperty, value);
+    }
+
     public bool TakesDrags
     {
         get => GetValue(TakesDragsProperty);
@@ -671,12 +685,22 @@ public sealed class ViewportView : Border, IViewCamera
             e.Pointer.Capture(this);
             return;
         }
+        if (MiddleButtonOrbits && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            // Not to the viewer, which would turn the view: a drag selects in a window, a release without one clicks.
+            _leftPress = (e.GetPosition(_host), e.KeyModifiers);
+            e.Pointer.Capture(this);
+            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
+            return;
+        }
         SendButtons(e);
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
         }
     }
+
+    private (Point At, KeyModifiers Modifiers)? _leftPress; // with the middle button turning the view
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
@@ -702,6 +726,21 @@ public sealed class ViewportView : Border, IViewCamera
             _grabbed = null;
             e.Pointer.Capture(null);
             Raise(_hovered with { Modifiers = e.KeyModifiers, Kind = ViewportInputKind.Release, Handle = grabbed });
+            return;
+        }
+        if (_leftPress is { } left)
+        {
+            // Pressed and let go in place: a click, which the viewer picks.
+            _leftPress = null;
+            e.Pointer.Capture(null);
+            _clickModifiers = e.KeyModifiers;
+            Send(viewer =>
+            {
+                NativeModifierKeys modifiers = OcctViewer.ToNative(e.KeyModifiers);
+                viewer.MouseButtons(left.At, NativeMouseButtons.Left, modifiers);
+                return viewer.MouseButtons(left.At, NativeMouseButtons.None, modifiers);
+            });
+            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = _clickCount, Kind = ViewportInputKind.Release });
             return;
         }
         if (_bodyPress is { } press)
@@ -750,6 +789,17 @@ public sealed class ViewportView : Border, IViewCamera
                 PlaceWalkCamera();
             }
             return;
+        }
+        if (_leftPress is { } held && IsWindowSelectionEnabled)
+        {
+            Point now = e.GetPosition(_host);
+            if (Math.Abs(now.X - held.At.X) + Math.Abs(now.Y - held.At.Y) >= 4)
+            {
+                // Dragged: a window, from where the button was pressed.
+                _leftPress = null;
+                e.Pointer.Capture(null);
+                _windowStart = held.At;
+            }
         }
         if (_bodyPress is { } press)
         {
@@ -1125,7 +1175,17 @@ public sealed class ViewportView : Border, IViewCamera
 
     private Point Position(PointerEventArgs e) => e.GetPosition(_host);
 
-    private NativeMouseButtons Buttons(PointerEventArgs e) => OcctViewer.ToNative(e.GetCurrentPoint(this).Properties);
+    // The middle button turning the view, it is the left one for the viewer, and the left one is never.
+    private NativeMouseButtons Buttons(PointerEventArgs e)
+    {
+        PointerPointProperties properties = e.GetCurrentPoint(this).Properties;
+        if (!MiddleButtonOrbits)
+        {
+            return OcctViewer.ToNative(properties);
+        }
+        return (properties.IsMiddleButtonPressed ? NativeMouseButtons.Left : NativeMouseButtons.None) |
+            (properties.IsRightButtonPressed ? NativeMouseButtons.Right : NativeMouseButtons.None);
+    }
 
     // Passes input to the viewer, and asks for a frame when the view changed.
     private void Send(Func<OcctViewer, bool> input)

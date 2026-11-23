@@ -34,6 +34,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _formats = formats;
         _appearance = appearance;
         _kernel = kernel;
+        foreach (SnapOptionViewModel option in SnapOptions)
+        {
+            option.PropertyChanged += OnSnapOptionChanged;
+        }
         _settingsStore = settings ?? new MemorySettingsStore();
 
         Title = ApplicationName;
@@ -882,6 +886,50 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial bool AppliesBlockEditsAtOnce { get; set; }
 
+    /// <summary>
+    /// Whether the 3D view turns with the middle button and pans with Shift and it, as with a mouse, a drag with the
+    /// left button selecting in a window; otherwise, as on a trackpad, the left button turns it, a drag with Command
+    /// selects in a window.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OrbitKeys), nameof(WindowKeys), nameof(PanKeys))]
+    public partial bool OrbitsWithMiddleButton { get; set; }
+
+    /// <summary>The keys of the status bar that turn the view, select in a window and pan, as the navigation is set.</summary>
+    public string OrbitKeys => OrbitsWithMiddleButton ? "Middle drag" : "Drag";
+
+    public string WindowKeys => OrbitsWithMiddleButton ? "Drag" : OperatingSystem.IsMacOS() ? "⌘ drag" : "Ctrl + drag";
+
+    public string PanKeys => (OperatingSystem.IsMacOS() ? "⇧ " : "Shift + ") + (OrbitsWithMiddleButton ? "middle drag" : "drag");
+
+    /// <summary>The kinds of points and directions the pointer snaps to, which the settings turn on or off.</summary>
+    public IReadOnlyList<SnapOptionViewModel> SnapOptions { get; } =
+    [
+        new(Core.Editing.Tools.SnapKinds.Endpoints, "Endpoints", "The ends of edges and the vertices, the corners of boxes"),
+        new(Core.Editing.Tools.SnapKinds.Midpoints, "Midpoints", "The middles of edges, those of boxes too"),
+        new(Core.Editing.Tools.SnapKinds.Edges, "On edges", "Any point of an edge"),
+        new(Core.Editing.Tools.SnapKinds.Faces, "On faces", "Any point of a face, on its plane"),
+        new(Core.Editing.Tools.SnapKinds.Centres, "Centres", "Of circles and arcs, and of the faces of boxes"),
+        new(Core.Editing.Tools.SnapKinds.ComponentBoxes, "Boxes of components",
+            "The corners, middles and centres of the box of the component under the pointer"),
+        new(Core.Editing.Tools.SnapKinds.Axes, "Axes", "Along the red, green and blue axes"),
+        new(Core.Editing.Tools.SnapKinds.ParallelAndPerpendicular, "Parallel and perpendicular",
+            "To the edge last pointed at"),
+        new(Core.Editing.Tools.SnapKinds.Guides, "Guides", "The lines of the tape measure"),
+        new(Core.Editing.Tools.SnapKinds.Intersections, "Intersections", "Where guides cross"),
+        new(Core.Editing.Tools.SnapKinds.Origin, "Origin", "The origin of the model, or of the block"),
+    ];
+
+    /// <summary>The kinds of points and directions the pointer snaps to, as the settings have them.</summary>
+    public Core.Editing.Tools.SnapKinds Snaps { get; private set; } = Core.Editing.Tools.SnapKinds.All;
+
+    private void OnSnapOptionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        Snaps = SnapOptions.Where(option => option.IsOn)
+            .Aggregate(Core.Editing.Tools.SnapKinds.None, (all, option) => all | option.Kind);
+        OnPropertyChanged(nameof(Snaps));
+    }
+
     private void ApplySettings(AppSettings settings)
     {
         _applyingSettings = true;
@@ -890,6 +938,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _settings = settings;
             UseGlb = settings.UseGlb;
             AppliesBlockEditsAtOnce = settings.ApplyBlockEditsAtOnce;
+            OrbitsWithMiddleButton = settings.MiddleButtonOrbits;
+            foreach (SnapOptionViewModel option in SnapOptions)
+            {
+                option.IsOn = settings.Snaps.HasFlag(option.Kind);
+            }
             IsDark = settings.DarkTheme;
             RenderStyle = settings.RenderStyle;
             DisplayMode = settings.DisplayMode;
@@ -926,7 +979,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         base.OnPropertyChanged(e);
         if (_applyingSettings || _settingsStore is null || e.PropertyName is not (nameof(UseGlb)
-                or nameof(AppliesBlockEditsAtOnce) or nameof(IsDark)
+                or nameof(AppliesBlockEditsAtOnce) or nameof(OrbitsWithMiddleButton) or nameof(Snaps) or nameof(IsDark)
                 or nameof(RenderStyle) or nameof(DisplayMode) or nameof(IsPerspective) or nameof(IsGridVisible)
                 or nameof(HighlightsHover)
                 or nameof(TimeOfDay) or nameof(Latitude) or nameof(NorthAngle) or nameof(Collisions) or nameof(Gravity) or nameof(ShowsUsable)
@@ -938,7 +991,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         _settings = _settings with
         {
-            UseGlb = UseGlb, ApplyBlockEditsAtOnce = AppliesBlockEditsAtOnce, DarkTheme = IsDark, RenderStyle = RenderStyle, DisplayMode = DisplayMode,
+            UseGlb = UseGlb, ApplyBlockEditsAtOnce = AppliesBlockEditsAtOnce, MiddleButtonOrbits = OrbitsWithMiddleButton,
+            Snaps = Snaps, DarkTheme = IsDark, RenderStyle = RenderStyle, DisplayMode = DisplayMode,
             Perspective = IsPerspective, Grid = IsGridVisible, HoverHighlight = HighlightsHover, TimeOfDay = TimeOfDay, Latitude = Latitude,
             NorthAngle = NorthAngle, Collisions = Collisions, Gravity = Gravity, ShowUsable = ShowsUsable, SunDate = SunDate is { } day ? DateOnly.FromDateTime(day) : null,
             Cloudiness = Cloudiness, GroundColor = $"#{GroundColor.R:X2}{GroundColor.G:X2}{GroundColor.B:X2}",

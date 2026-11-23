@@ -87,10 +87,12 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
     {
         Inference.Guides = [.. Host.Context.Block.Entities.OfType<GuideEntity>()
             .Select(guide => new GuideLine(guide.Point, guide.Direction.Normalized()))];
-        Inference found = Inference.Infer(pick, Transform.Identity, from, locked, SnapVertices(pick), [.. Grips()]);
+        Inference.Snaps = Host.Snaps;
+        Inference found = Inference.Infer(pick, Transform.Identity, from, locked, SnapVertices(pick),
+            [.. Grips(), .. BoxPoints(pick)]);
         if (locked is null && found.Kind is not (InferenceKind.Endpoint or InferenceKind.Midpoint or
                 InferenceKind.Intersection or InferenceKind.Origin or InferenceKind.Centre) &&
-            OnMeshEdge(pick) is { } onEdge)
+            OnMeshEdge(pick) is { } onEdge && Inference.Allows(onEdge.Kind))
         {
             found = onEdge;
         }
@@ -101,6 +103,25 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
         }
         return found;
     }
+
+    // The corners, the middles of the edges and the centres of the faces of the box of the component under the pointer,
+    // turned with it, to snap to as to the points of what is moved.
+    private Inference[] BoxPoints(ToolPick pick)
+    {
+        if (!Host.Snaps.HasFlag(SnapKinds.ComponentBoxes) || pick.Path is not [BlockReference component, ..])
+        {
+            return [];
+        }
+        if (_box is not { } known || !ReferenceEquals(known.Component, component) || known.Revision != Host.Session.Revision)
+        {
+            Inference[] points = [.. new SelectionHandles(component, Transform.Identity).Grips
+                .DistinctBy(point => (point.Kind, point.Point))];
+            _box = (component, Host.Session.Revision, points);
+        }
+        return _box.Value.Points;
+    }
+
+    private (BlockReference Component, int Revision, Inference[] Points)? _box;
 
     private readonly Dictionary<MeshEntity, Polylines> _meshEdges = [];
 

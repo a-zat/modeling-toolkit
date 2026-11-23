@@ -119,6 +119,37 @@
           <ScrollViewer>
             <StackPanel Classes="page">
               <StackPanel Classes="group">
+                <TextBlock Classes="label" Text="NAVIGATION" />
+                <Border Classes="rows"><StackPanel>
+                  <Border Classes="row"><Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                      <TextBlock Text="Orbit with the middle button" />
+                      <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
+                                 Text="For a mouse: the middle button turns the view, with Shift it pans, and a drag with the left button selects in a window. Off, as on a trackpad, the left button turns the view and a drag with ⌘ selects in a window." />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding OrbitsWithMiddleButton}" OnContent="{x:Null}" OffContent="{x:Null}" />
+                  </Grid></Border>
+                </StackPanel></Border>
+              </StackPanel>
+              <StackPanel Classes="group">
+                <TextBlock Classes="label" Text="SNAPS" />
+                <Border Classes="rows">
+                  <ItemsControl ItemsSource="{Binding SnapOptions}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="vm:SnapOptionViewModel">
+                        <Border Classes="row"><Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" />
+                            <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{Binding Description}" />
+                          </StackPanel>
+                          <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOn}" OnContent="{x:Null}" OffContent="{x:Null}" />
+                        </Grid></Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+              </StackPanel>
+              <StackPanel Classes="group">
                 <TextBlock Classes="label" Text="BLOCKS" />
                 <Border Classes="rows"><StackPanel>
                   <Border Classes="row"><Grid ColumnDefinitions="*,Auto">

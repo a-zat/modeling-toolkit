@@ -120,6 +120,25 @@ public sealed class InferenceEngine
     /// </summary>
     public IReadOnlyList<Vector3d>? ObjectAxes { get; set; }
 
+    /// <summary>The kinds of points and directions snapped to; all of them unless told otherwise.</summary>
+    public SnapKinds Snaps { get; set; } = SnapKinds.All;
+
+    /// <summary>Whether a kind of point is snapped to, as <see cref="Snaps"/> says.</summary>
+    public bool Allows(InferenceKind kind) => kind switch
+    {
+        InferenceKind.Endpoint => Snaps.HasFlag(SnapKinds.Endpoints),
+        InferenceKind.Midpoint => Snaps.HasFlag(SnapKinds.Midpoints),
+        InferenceKind.OnEdge => Snaps.HasFlag(SnapKinds.Edges),
+        InferenceKind.OnFace => Snaps.HasFlag(SnapKinds.Faces),
+        InferenceKind.Centre or InferenceKind.CircleCentre => Snaps.HasFlag(SnapKinds.Centres),
+        InferenceKind.Intersection => Snaps.HasFlag(SnapKinds.Intersections),
+        InferenceKind.Origin => Snaps.HasFlag(SnapKinds.Origin),
+        InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ => Snaps.HasFlag(SnapKinds.Axes),
+        InferenceKind.Parallel or InferenceKind.Perpendicular => Snaps.HasFlag(SnapKinds.ParallelAndPerpendicular),
+        InferenceKind.OnGuide => Snaps.HasFlag(SnapKinds.Guides),
+        _ => true,
+    };
+
     /// <summary>The guide lines to snap to, in the model space.</summary>
     public IReadOnlyList<GuideLine> Guides { get; set; } = [];
 
@@ -164,29 +183,38 @@ public sealed class InferenceEngine
         }
 
         Inference found = OnGeometry(pick) ?? OnGround(pick, ground);
-        if (found.Kind != InferenceKind.Endpoint && pick.Ray is { } near && Nearest(near, vertices, found) is { } vertex)
+        if (!Allows(found.Kind))
+        {
+            // The point under the pointer, on what is there, as when nothing is snapped to.
+            found = Allows(InferenceKind.OnFace) && pick.Path is not null
+                ? new Inference(InferenceKind.OnFace, pick.Point)
+                : OnGround(pick, ground);
+        }
+        if (found.Kind != InferenceKind.Endpoint && Allows(InferenceKind.Endpoint) && pick.Ray is { } near &&
+            Nearest(near, vertices, found) is { } vertex)
         {
             return new Inference(InferenceKind.Endpoint, vertex);
         }
-        if (found.Kind != InferenceKind.Endpoint && grips is { Count: > 0 } && pick.Ray is { } toGrip &&
-            Nearest(toGrip, [.. grips.Select(grip => grip.Point)], found) is { } gripped)
+        Inference[] allowed = grips is null ? [] : [.. grips.Where(grip => Allows(grip.Kind))];
+        if (found.Kind != InferenceKind.Endpoint && allowed.Length > 0 && pick.Ray is { } toGrip &&
+            Nearest(toGrip, [.. allowed.Select(grip => grip.Point)], found) is { } gripped)
         {
-            return grips.First(grip => grip.Point == gripped);
+            return allowed.First(grip => grip.Point == gripped);
         }
         if (found.Kind is InferenceKind.Endpoint or InferenceKind.Midpoint)
         {
             return found;
         }
-        if (pick.Ray is { } toCentre && Nearest(toCentre, _centres, found) is { } centre)
+        if (Allows(InferenceKind.CircleCentre) && pick.Ray is { } toCentre && Nearest(toCentre, _centres, found) is { } centre)
         {
             return new Inference(InferenceKind.CircleCentre, centre, found.Plane);
         }
-        if (pick.Ray is { } guideRay && OnGuide(guideRay) is { } guided)
+        if (pick.Ray is { } guideRay && OnGuide(guideRay) is { } guided && Allows(guided.Kind))
         {
             return guided with { Plane = found.Plane };
         }
 
-        if (pick.Ray is { } ray && found.Kind != InferenceKind.None &&
+        if (Allows(InferenceKind.Origin) && pick.Ray is { } ray && found.Kind != InferenceKind.None &&
             found.Point.DistanceTo(origin) < SnapDistance * ray.UnitSizeAt(origin))
         {
             return new Inference(InferenceKind.Origin, origin, found.Plane);
@@ -216,7 +244,7 @@ public sealed class InferenceEngine
     {
         ArgumentNullException.ThrowIfNull(ray);
         ArgumentNullException.ThrowIfNull(onEdge);
-        if (onEdge is not { Kind: InferenceKind.OnEdge, Direction: { } direction })
+        if (onEdge is not { Kind: InferenceKind.OnEdge, Direction: { } direction } || !Allows(InferenceKind.AxisX))
         {
             return null;
         }
@@ -391,6 +419,7 @@ public sealed class InferenceEngine
         {
             directions.RemoveAll(entry => Math.Abs(entry.Direction.Normalized().Dot(plane.Normal)) > 1e-9);
         }
+        directions.RemoveAll(entry => !Allows(entry.Kind));
 
         Inference? best = null;
         double bestDistance = double.MaxValue;

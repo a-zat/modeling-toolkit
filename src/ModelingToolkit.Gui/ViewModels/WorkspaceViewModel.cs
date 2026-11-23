@@ -963,6 +963,21 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             }
         }
 
+        public SnapKinds Snaps => owner._shell.Snaps;
+
+        public void ToggleEntity(IReadOnlyList<Entity> path)
+        {
+            owner._selectingInView = true;
+            try
+            {
+                owner.ModelTree.Toggle(path);
+            }
+            finally
+            {
+                owner._selectingInView = false;
+            }
+        }
+
         public void ShowPreview(ToolPreview preview)
         {
             owner._preview = preview;

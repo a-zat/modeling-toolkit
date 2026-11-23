@@ -5,10 +5,9 @@ using ModelingToolkit.Core.Model;
 namespace ModelingToolkit.Core.Editing.Tools;
 
 /// <summary>
-/// Selects what is clicked in the edit context: a reference of the block being edited, which a double click enters; a
-/// face, edge or vertex of a shape of that block, Shift adding it to the elements selected or taking it out; a mesh of
-/// that block. A click on what is outside the context leaves it, to the block that has what was clicked, and a click on
-/// nothing to the model. Escape clears the selection, or else leaves the block. The handles of the box of the entity
+/// Selects what is clicked in the block being edited: a component, whose block a double click opens; a face, edge or
+/// vertex of a shape; a mesh. Shift adds what is clicked to the selection, or takes it out. A click on nothing, or
+/// Escape, clears the selection. The handles of the box of the entity
 /// selected move it, by its corners anywhere and by the middles of its edges along the axes, snapping as the move tool
 /// does, or turn it, by the middles of its faces around their normal.
 /// </summary>
@@ -329,14 +328,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             }
             else if (input.Modifiers.HasFlag(ToolModifiers.Shift))
             {
-                // The innermost component under the pointer, through those that hold it.
-                int deepest = path.Count - 1;
-                while (path[deepest] is not BlockReference)
-                {
-                    deepest--;
-                }
-                host.Elements.Clear();
-                host.SelectEntity(path.Take(deepest + 1).ToArray());
+                host.ToggleEntity([component]); // with the others selected
             }
             else
             {
@@ -350,15 +342,19 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         else if (input.Pick.Element is { } element)
         {
-            host.SelectEntity(null);
             if (input.Modifiers.HasFlag(ToolModifiers.Shift))
             {
-                host.Elements.Toggle(element);
+                host.Elements.Toggle(element); // with the others selected, components too
             }
             else
             {
+                host.SelectEntity(null);
                 host.Elements.Select(element);
             }
+        }
+        else if (input.Modifiers.HasFlag(ToolModifiers.Shift))
+        {
+            host.ToggleEntity(path); // a mesh, with the others selected
         }
         else
         {
@@ -403,13 +399,13 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         if (path[0] is BlockReference reference)
         {
-            return $"Click to select {reference.Name ?? reference.Block.Name}, double-click to open its block";
+            return $"Click to select {reference.Name ?? reference.Block.Name}, Shift-click to add or remove it, double-click to open its block";
         }
         if (pick.Element is { } element)
         {
             string kind = element.Kind.ToString().ToLowerInvariant();
             return $"Click to select the {kind}, Shift-click to add or remove it";
         }
-        return "Click to select the mesh";
+        return "Click to select the mesh, Shift-click to add or remove it";
     }
 }

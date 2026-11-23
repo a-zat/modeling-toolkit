@@ -231,4 +231,18 @@ public sealed class InferenceEngineTests
         Assert.Null(_engine.AcrossEdge(Down(500, 340), new Point3d(0, 300, 0), edge)); // far from where they cross
         Assert.Null(_engine.AcrossEdge(Down(500, 304), new Point3d(0, 300, 0), edge with { Direction = null }));
     }
+
+    [Fact]
+    public void A_kind_of_snap_turned_off_is_passed_over()
+    {
+        var vertex = new Point3d(100, 100, 0);
+        Assert.Equal(InferenceKind.Endpoint, _engine.Infer(Nothing(Down(101, 100)), Transform.Identity, vertices: [vertex]).Kind);
+
+        _engine.Snaps = SnapKinds.All & ~SnapKinds.Endpoints;
+
+        Assert.Equal(InferenceKind.Ground, _engine.Infer(Nothing(Down(101, 100)), Transform.Identity, vertices: [vertex]).Kind);
+        Assert.Equal(InferenceKind.Origin, _engine.Infer(Nothing(Down(2, 1)), Transform.Identity).Kind);
+        _engine.Snaps = SnapKinds.None;
+        Assert.Equal(InferenceKind.Ground, _engine.Infer(Nothing(Down(2, 1)), Transform.Identity).Kind);
+    }
 }

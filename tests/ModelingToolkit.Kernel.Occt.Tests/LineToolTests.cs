@@ -109,6 +109,26 @@ public sealed class LineToolTests
         Assert.Equal(new Point3d(300, 0, 0), edge.End);
     }
 
+    [Fact]
+    public void The_centre_of_a_face_of_the_box_of_a_component_is_snapped_to_unless_turned_off()
+    {
+        var part = new Block("Part") { Entities = { new BrepEntity(_kernel, _kernel.MakeBox(100, 100, 100)) } };
+        _document.Blocks.Add(part);
+        var component = new BlockReference(part, Transform.Translation(1000, 0, 0));
+        _document.Root.Entities.Add(component);
+        var top = new Point3d(1050, 50, 100);
+        ToolInput OnTop() => new(new ToolPick([component, part.Entities[0]], null, top, Vector3d.UnitZ,
+            new PointerRay(new Point3d(1051, 50, 1000), new Vector3d(0, 0, -1), 1, 0)));
+
+        _tool.Hover(OnTop());
+        Assert.Equal(new Inference(InferenceKind.Centre, top).Point, _host.Preview.Inference?.Point);
+        Assert.Equal(InferenceKind.Centre, _host.Preview.Inference?.Kind);
+
+        _host.Snaps = SnapKinds.All & ~SnapKinds.ComponentBoxes;
+        _tool.Hover(OnTop());
+        Assert.NotEqual(InferenceKind.Centre, _host.Preview.Inference?.Kind);
+    }
+
     internal sealed class Host(Document document, Block block) : IToolHost
     {
         public Host(Document document)
@@ -117,6 +137,8 @@ public sealed class LineToolTests
         }
 
         public EditSession Session { get; } = new(document);
+
+        public SnapKinds Snaps { get; set; } = SnapKinds.All;
 
         public EditContext Context { get; } = new(document, block);
 

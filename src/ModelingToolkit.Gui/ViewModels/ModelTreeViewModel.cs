@@ -366,7 +366,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
             }
             return;
         }
-        List<ModelNodeViewModel> before = add ? [.. SelectedNodes.OfType<ModelNodeViewModel>()] : [];
+        List<ModelNodeViewModel> before = add ? Selected() : [];
         SelectedNodes.Clear();
         SelectedNode = nodes[^1];
         foreach (ModelNodeViewModel node in before.Concat(nodes).Where(node => !SelectedNodes.Contains(node)))
@@ -374,6 +374,36 @@ public sealed partial class ModelTreeViewModel : ObservableObject
             SelectedNodes.Add(node);
         }
     }
+
+    /// <summary>Adds the node of a path to those selected, or takes it out when it is one of them.</summary>
+    public void Toggle(IReadOnlyList<Entity> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (Find(path) is not { } node)
+        {
+            return;
+        }
+        List<ModelNodeViewModel> selected = Selected();
+        if (!selected.Contains(node))
+        {
+            SelectAll([path], add: true);
+            return;
+        }
+        SelectedNodes.Remove(node);
+        if (ReferenceEquals(SelectedNode, node))
+        {
+            List<ModelNodeViewModel> rest = [.. selected.Where(other => !ReferenceEquals(other, node))];
+            SelectedNode = rest.LastOrDefault();
+            foreach (ModelNodeViewModel other in rest.Where(other => !SelectedNodes.Contains(other)))
+            {
+                SelectedNodes.Add(other); // which the selected node may have replaced
+            }
+        }
+    }
+
+    // The nodes selected: those of the outline, with the one selected last, which a click selects alone.
+    private List<ModelNodeViewModel> Selected() =>
+        [.. SelectedNodes.OfType<ModelNodeViewModel>().Append(SelectedNode).OfType<ModelNodeViewModel>().Distinct()];
 
     // The node of a path, opening the nodes above it; null for a path not in the document.
     private ModelNodeViewModel? Find(IReadOnlyList<Entity> path)

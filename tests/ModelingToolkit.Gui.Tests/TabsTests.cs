@@ -62,6 +62,20 @@ public sealed class TabsTests : IDisposable
     }
 
     [Fact]
+    public async Task AShiftClickAddsAComponentToTheSelectionAndTakesItOut()
+    {
+        await OpenParts();
+        Model.ViewInputCommand.Execute(Click(_left));
+
+        Model.ViewInputCommand.Execute(Click(_right) with { Modifiers = KeyModifiers.Shift });
+        Assert.Equal([[_left], [_right]], Model.ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Select(node => node.Path));
+
+        Model.ViewInputCommand.Execute(Click(_left) with { Modifiers = KeyModifiers.Shift });
+        Assert.Equal([[_right]], Model.ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Select(node => node.Path));
+        Assert.Equal([_right], Model.ModelTree.SelectedNode?.Path);
+    }
+
+    [Fact]
     public async Task ABlockHasOneTabWhereverItIsOpenedFrom()
     {
         await OpenParts();
@@ -319,7 +333,7 @@ public sealed class TabsTests : IDisposable
 
         Model.ViewInputCommand.Execute(Click(_right) with { Kind = ViewportInputKind.Hover });
 
-        Assert.Equal("Click to select Right, double-click to open its block", Model.ToolHint);
+        Assert.Equal("Click to select Right, Shift-click to add or remove it, double-click to open its block", Model.ToolHint);
         Assert.Contains(nameof(WorkspaceViewModel.ToolHint), changes);
         Assert.Null(Model.ModelTree.SelectedNode); // a hover selects nothing
     }

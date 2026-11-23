@@ -20,6 +20,12 @@ public interface IToolHost
     /// <summary>Selects an entity by its path, from the block being edited, or none.</summary>
     void SelectEntity(IReadOnlyList<Entity>? path);
 
+    /// <summary>The kinds of points and directions the pointer snaps to.</summary>
+    SnapKinds Snaps => SnapKinds.All;
+
+    /// <summary>Adds an entity to those selected, or takes it out when it is one of them, by its path.</summary>
+    void ToggleEntity(IReadOnlyList<Entity> path) => SelectEntity(path);
+
     /// <summary>Opens the block of a component to edit it on its own, as a double click on it asks.</summary>
     void Open(BlockReference reference)
     {

@@ -18,6 +18,12 @@ public sealed record AppSettings
     /// </summary>
     public bool ApplyBlockEditsAtOnce { get; init; }
 
+    /// <summary>Whether the middle button turns the view, as with a mouse, the left one being for the tools.</summary>
+    public bool MiddleButtonOrbits { get; init; }
+
+    /// <summary>The kinds of points and directions the pointer snaps to.</summary>
+    public Core.Editing.Tools.SnapKinds Snaps { get; init; } = Core.Editing.Tools.SnapKinds.All;
+
     public bool DarkTheme { get; init; }
 
     [JsonConverter(typeof(JsonStringEnumConverter<RenderStyle>))]

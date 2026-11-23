@@ -67,15 +67,15 @@
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="14" Margin="12,0"
                   IsVisible="{Binding !ActiveWorkspace.IsWalking}">
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <Border Classes="key"><TextBlock Text="Drag" /></Border>
+          <Border Classes="key"><TextBlock Text="{Binding OrbitKeys}" /></Border>
           <TextBlock Classes="secondary" Text="orbit" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding ActiveWorkspace.IsSelecting}">
-          <Border Classes="key"><TextBlock Text="{OnPlatform Default='Ctrl + drag', macOS='⌘ drag'}" /></Border>
+          <Border Classes="key"><TextBlock Text="{Binding WindowKeys}" /></Border>
           <TextBlock Classes="secondary" Text="select" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
-          <Border Classes="key"><TextBlock Text="{OnPlatform Default='Shift + drag', macOS='⇧ drag'}" /></Border>
+          <Border Classes="key"><TextBlock Text="{Binding PanKeys}" /></Border>
           <TextBlock Classes="secondary" Text="pan" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="6">
