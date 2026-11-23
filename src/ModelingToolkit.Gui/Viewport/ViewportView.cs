@@ -252,7 +252,6 @@ public sealed class ViewportView : Border, IViewCamera
     // For the instances shown, and the radius and the height of the eyes it was made for.
     private (IReadOnlyList<ViewportInstance> Instances, WalkSettings Settings, WalkCollider Collider)? _collider;
     private Document? _followedDocument;
-    private bool _changedWhileHidden; // the document, which the scene is to follow once the view is shown
     private KeyModifiers _clickModifiers; // held when a button was last released, which ends a click
     private int _clickCount = 1; // of the button last pressed, 2 for a double click
     private ViewportPick _hovered = new(null, null, default, default, KeyModifiers.None); // as of the last frame
@@ -519,6 +518,7 @@ public sealed class ViewportView : Border, IViewCamera
         base.OnPropertyChanged(change);
         if (change.Property == RootProperty)
         {
+            _kept = null; // the scene of another root, to be prepared again
             Follow(Root?.Document);
             _ = ShowDocumentAsync();
         }
@@ -563,10 +563,9 @@ public sealed class ViewportView : Border, IViewCamera
         {
             UpdateScene();
         }
-        else if (change.Property == IsVisibleProperty && IsVisible && _changedWhileHidden)
+        else if (change.Property == IsVisibleProperty)
         {
-            _changedWhileHidden = false;
-            UpdateScene();
+            Keep(!IsVisible);
         }
         else if (change.Property == MovingReferenceProperty && _shownScene is { } moved)
         {
@@ -1186,7 +1185,42 @@ public sealed class ViewportView : Border, IViewCamera
         Send(ApplySettings);
         // The first frame also tells whether the view could be shown in the window.
         RequestFrame();
+        if (_kept is { } kept && _shownScene is { } scene)
+        {
+            // Shown again as it was: the scene already prepared, the camera where it was.
+            _kept = null;
+            Present(scene, _shownImages);
+            Send(viewer =>
+            {
+                viewer.SetCamera(kept);
+                return true;
+            });
+            return;
+        }
+        _kept = null;
         _ = ShowDocumentAsync();
+    }
+
+    private ViewCamera? _kept; // the camera of the viewer let go while the view is hidden
+    private TextureImage?[] _shownImages = []; // of the scene shown, to show it again in a new viewer
+
+    // A view hidden, as that of a tab not shown, lets its viewer go with what it holds of the graphics card, keeping its
+    // camera and its scene; shown again, it makes a new viewer and shows them in it.
+    private void Keep(bool hidden)
+    {
+        var panel = (Panel)Child!;
+        if (hidden && panel.Children.Contains(_host))
+        {
+            if (Viewer is { } viewer && _shownScene is not null)
+            {
+                _kept = viewer.GetCamera();
+            }
+            panel.Children.Remove(_host);
+        }
+        else if (!hidden && !panel.Children.Contains(_host))
+        {
+            panel.Children.Insert(0, _host);
+        }
     }
 
     // The scene is prepared away from the user interface, the textures decoded, and handed to the viewer on its thread,
@@ -1224,16 +1258,24 @@ public sealed class ViewportView : Border, IViewCamera
             return;
         }
 
-        _shownScene = prepared?.Scene;
         if (warnings.Count > 0 && WarningsCommand is { } command && command.CanExecute(warnings))
         {
             command.Execute(warnings);
         }
+        Present(prepared?.Scene, prepared?.Images ?? []);
+    }
+
+    // Shows a scene in the viewer, or nothing, with the ground under it, the overlay, the changes made while it was
+    // prepared and the selection.
+    private void Present(ViewportScene? scene, TextureImage?[] images)
+    {
+        _shownScene = scene;
+        _shownImages = images;
         Send(viewer =>
         {
-            if (prepared is { } ready)
+            if (scene is not null)
             {
-                ready.Scene.ShowIn(viewer, ready.Images);
+                scene.ShowIn(viewer, images);
             }
             else
             {
@@ -1243,8 +1285,7 @@ public sealed class ViewportView : Border, IViewCamera
 
             return true;
         });
-        Send(ApplyEnvironment); // the ground under the new model
-        // With the changes made while the scene was prepared, and the selection.
+        Send(ApplyEnvironment);
         UpdateScene();
     }
 
@@ -1263,12 +1304,11 @@ public sealed class ViewportView : Border, IViewCamera
     }
 
     // The changes made together, such as those of one command, update the scene once, after them; those made while the
-    // view is hidden, as its tab is, once it is shown again.
+    // view is hidden, as its tab is, when it is shown again, in a new viewer.
     private void OnDocumentChanged(object? sender, DocumentChange change)
     {
         if (!IsVisible)
         {
-            _changedWhileHidden = true;
             return;
         }
         if (_updatePosted)
