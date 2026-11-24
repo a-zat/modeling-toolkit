@@ -83,7 +83,8 @@ public:
     void set_instance(int instance, int mesh, int material, const double* transform);
     void remove_instance(int instance);
     void remove_mesh(int mesh);
-    void set_selection(const int32_t* instances, int count);
+    // The instances selected, and those of them selected last, in place of those before.
+    void set_selection(const int32_t* instances, int count, const int32_t* active, int active_count);
     // The instances the pointer does not find, in place of those before.
     void set_unpickable(const int32_t* instances, int count);
     void clear();
@@ -155,6 +156,7 @@ private:
     mtk_viewer_pick nothing_picked() const;
     // The edges that the display mode and the render style draw.
     EdgeStyle edge_style() const;
+    float selected_width() const;
     void apply_lights();
     void apply_environment(); // of the rendered display mode, or what the other modes show instead
     bool is_attached() const { return !window_.IsNull(); }
@@ -192,6 +194,7 @@ private:
     mtk_viewer_render_style render_style_ = MTK_VIEWER_RENDER_STANDARD;
     Quantity_Color edge_color_ = Quantity_NOC_GRAY30;
     Quantity_Color outline_color_ = Quantity_NOC_BLACK;
+    Quantity_Color selection_color_ = Quantity_NOC_BLUE1;
     occ::handle<Aspect_NeutralWindow> window_;
     std::vector<Mesh> meshes_;
     EdgeAspects edge_aspects_ = make_edge_aspects();
@@ -202,7 +205,7 @@ private:
     std::vector<occ::handle<AIS_InteractiveObject>> instances_;
     std::vector<bool> unpickable_; // by instance; shorter when the last ones are pickable
     std::vector<int> instance_meshes_; // the mesh of each instance
-    Graphic3d_ZLayerId faded_layer_ = Graphic3d_ZLayerId_UNKNOWN;
+    std::vector<int> instance_modes_; // the display mode of each instance: shaded, selected or selected last
     std::optional<mtk_viewer_pick> pick_; // what was clicked, not yet taken
     std::vector<std::pair<int, occ::handle<ElementOwner>>> highlighted_; // by instance
     Overlay overlay_;

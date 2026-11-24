@@ -49,9 +49,8 @@ gp_Mat linear_part(const double* matrix) {
     return gp_Mat(matrix[0], matrix[1], matrix[2], matrix[4], matrix[5], matrix[6], matrix[8], matrix[9], matrix[10]);
 }
 
-// Around a selection, the other meshes keep the colours and textures of their materials, with this part of their
-// opacity.
-constexpr float faded_opacity = 0.25f;
+// What was selected last has its edges wider than the rest of the selection, by this factor.
+constexpr float active_width_factor = 1.6f;
 
 // In the CAD render style the faces have no highlights: a face turned to the light of the viewer gets about the whole
 // colour of its material, one turned away from it a little more than half (see Viewer::apply_lights).
@@ -198,20 +197,19 @@ void apply_display_mode_to(Graphic3d_AspectFillArea3d& aspect, mtk_viewer_displa
 } // namespace
 
 void mtk::apply_display_mode(MaterialAspects& aspects, mtk_viewer_display_mode mode, const EdgeStyle& edges) {
-    const Quantity_ColorRGBA shaded(edges.color, 1.0f), faded(edges.color, faded_opacity);
+    const Quantity_ColorRGBA shaded(edges.color, 1.0f);
     apply_display_mode_to(*aspects.shaded, mode, shaded, edges.triangle_edges);
-    apply_display_mode_to(*aspects.faded, mode, faded, edges.triangle_edges);
     apply_display_mode_to(*aspects.shaded_faces, mode, shaded, false);
-    apply_display_mode_to(*aspects.faded_faces, mode, faded, false);
     // The faces are drawn deeper than they are by as much as their depth changes over the pixels that the edges they
     // bound cover beside them, half their width across and as much beyond their ends, so that they do not hide half
     // of those edges; and by two steps of the depth more, for the edges on faces turned to the camera. A face turned
     // to the camera is thus hardly moved, and what is behind it, however close, stays hidden; a face seen edge-on is
     // moved by a few pixels of its slope, as little as the edges need.
     const float width = edges.outlines ? edges.outline_width : 1.0f;
-    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect :
-         {aspects.shaded, aspects.faded, aspects.shaded_faces, aspects.faded_faces}) {
-        aspect->SetPolygonOffsets(Aspect_POM_Fill, 0.75f * width + 1.0f, 2.0f);
+    // The edges of a selection are wider: the faces go deeper by as much, so as not to hide half of them.
+    const float deepest = std::max(width, edges.selected_width * active_width_factor);
+    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.shaded, aspects.shaded_faces}) {
+        aspect->SetPolygonOffsets(Aspect_POM_Fill, 0.75f * deepest + 1.0f, 2.0f);
     }
 }
 
@@ -269,38 +267,37 @@ occ::handle<Graphic3d_ShaderProgram> mtk::outline_program(float width, bool caps
 
 mtk::EdgeAspects mtk::make_edge_aspects() {
     EdgeAspects aspects{new Graphic3d_AspectFillArea3d(), new Graphic3d_AspectFillArea3d(),
+                        new Graphic3d_AspectFillArea3d(), new Graphic3d_AspectFillArea3d(),
                         new Graphic3d_AspectFillArea3d(), new Graphic3d_AspectFillArea3d()};
-    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect :
-         {aspects.shaded, aspects.faded, aspects.lines, aspects.faded_lines}) {
+    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.shaded, aspects.selected, aspects.active,
+                                                                   aspects.lines, aspects.selected_lines,
+                                                                   aspects.active_lines}) {
         aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
         aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
         aspect->SetDrawEdges(false);
+        aspect->SetPolygonOffsets(Aspect_POM_None, 0.0f, 0.0f); // at their depth: the faces go deeper instead
     }
-    aspects.faded->SetAlphaMode(Graphic3d_AlphaMode_Blend);
-    aspects.faded_lines->SetAlphaMode(Graphic3d_AlphaMode_Blend);
     return aspects;
 }
 
 void mtk::apply_display_mode(EdgeAspects& aspects, const EdgeStyle& edges) {
     // An empty interior draws nothing: the same presentations serve all the display modes. The edges are as wide as
-    // the outlines, or one pixel.
+    // the outlines, or one pixel; those of a selection are drawn in every mode, wider.
     const occ::handle<Graphic3d_ShaderProgram> program = edge_program(edges.outlines ? edges.outline_width : 1.0f);
-    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.shaded, aspects.faded}) {
-        aspect->SetInteriorStyle(edges.own_edges ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
+    aspects.shaded->SetInteriorStyle(edges.own_edges ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
+    aspects.lines->SetInteriorStyle(edges.lines ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
+    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.shaded, aspects.lines}) {
         aspect->SetShaderProgram(program);
+        aspect->SetInteriorColor(Quantity_ColorRGBA(edges.color, 1.0f));
     }
+    const float active_width = edges.selected_width * active_width_factor;
     for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect :
-         {aspects.shaded, aspects.faded, aspects.lines, aspects.faded_lines}) {
-        aspect->SetPolygonOffsets(Aspect_POM_None, 0.0f, 0.0f); // at their depth: the faces go deeper instead
+         {aspects.selected, aspects.active, aspects.selected_lines, aspects.active_lines}) {
+        const bool active = aspect == aspects.active || aspect == aspects.active_lines;
+        aspect->SetInteriorStyle(Aspect_IS_SOLID);
+        aspect->SetShaderProgram(edge_program(active ? active_width : edges.selected_width));
+        aspect->SetInteriorColor(Quantity_ColorRGBA(edges.selected_color, 1.0f));
     }
-    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.lines, aspects.faded_lines}) {
-        aspect->SetInteriorStyle(edges.lines ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
-        aspect->SetShaderProgram(program);
-    }
-    aspects.shaded->SetInteriorColor(Quantity_ColorRGBA(edges.color, 1.0f));
-    aspects.faded->SetInteriorColor(Quantity_ColorRGBA(edges.color, faded_opacity));
-    aspects.lines->SetInteriorColor(Quantity_ColorRGBA(edges.color, 1.0f));
-    aspects.faded_lines->SetInteriorColor(Quantity_ColorRGBA(edges.color, faded_opacity));
 }
 
 mtk::MeshObject::MeshObject(const Mesh& mesh, const MaterialAspects& aspects, const EdgeAspects& edge_aspects,
@@ -312,15 +309,14 @@ void mtk::MeshObject::Compute(const occ::handle<PrsMgr_PresentationManager>&,
     if (!AcceptDisplayMode(mode)) {
         return;
     }
-    const bool faded = mode == faded_mode;
     if (mesh_.triangles.IsNull()) {
         // Edges only.
     } else if (mesh_.face_materials.empty() || !mesh_.elements) {
         const occ::handle<Graphic3d_Group> faces = presentation->NewGroup();
         if (mesh_.has_own_edges) {
-            faces->SetGroupPrimitivesAspect(faded ? aspects_.faded_faces : aspects_.shaded_faces);
+            faces->SetGroupPrimitivesAspect(aspects_.shaded_faces);
         } else {
-            faces->SetGroupPrimitivesAspect(faded ? aspects_.faded : aspects_.shaded);
+            faces->SetGroupPrimitivesAspect(aspects_.shaded);
         }
         faces->AddPrimitiveArray(mesh_.triangles);
     } else {
@@ -353,17 +349,23 @@ void mtk::MeshObject::Compute(const occ::handle<PrsMgr_PresentationManager>&,
                 }
             }
             const occ::handle<Graphic3d_Group> faces = presentation->NewGroup();
-            faces->SetGroupPrimitivesAspect(faded ? aspects.faded_faces : aspects.shaded_faces);
+            faces->SetGroupPrimitivesAspect(aspects.shaded_faces);
             faces->AddPrimitiveArray(Graphic3d_TOPA_TRIANGLES, indices, all.Attributes(), occ::handle<Graphic3d_BoundBuffer>());
         }
     }
 
     if (!mesh_.edge_quads.IsNull()) {
         const occ::handle<Graphic3d_Group> edges = presentation->NewGroup();
-        if (mesh_.triangles.IsNull()) {
-            edges->SetGroupPrimitivesAspect(faded ? edge_aspects_.faded_lines : edge_aspects_.lines);
-        } else {
-            edges->SetGroupPrimitivesAspect(faded ? edge_aspects_.faded : edge_aspects_.shaded);
+        const bool lines = mesh_.triangles.IsNull();
+        switch (mode) {
+        case selected_mode:
+            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.selected_lines : edge_aspects_.selected);
+            break;
+        case active_mode:
+            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.active_lines : edge_aspects_.active);
+            break;
+        default:
+            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.lines : edge_aspects_.shaded);
         }
         edges->AddPrimitiveArray(mesh_.edge_quads);
     }
@@ -812,23 +814,12 @@ occ::handle<Graphic3d_Texture2D> mtk::make_texture(const uint8_t* pixels, int wi
 mtk::MaterialAspects mtk::make_aspects(const mtk_viewer_material& material,
                                        const occ::handle<Graphic3d_Texture2D>& texture,
                                        mtk_viewer_render_style style) {
-    // Faded, only the fronts of the triangles are drawn, so that what is behind shows through fewer layers.
-    mtk_viewer_material faded = material;
-    faded.base_color[3] *= faded_opacity;
-    MaterialAspects aspects{make_aspect(material, texture, style), make_aspect(faded, texture, style),
-                            make_aspect(material, texture, style), make_aspect(faded, texture, style), material};
-    aspects.faded->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_BackCulled);
-    aspects.faded_faces->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_BackCulled);
-    return aspects;
+    return MaterialAspects{make_aspect(material, texture, style), make_aspect(material, texture, style), material};
 }
 
 void mtk::apply_render_style(MaterialAspects& aspects, mtk_viewer_render_style style) {
-    mtk_viewer_material faded = aspects.material;
-    faded.base_color[3] *= faded_opacity;
     apply_render_style_to(*aspects.shaded, aspects.material, style);
-    apply_render_style_to(*aspects.faded, faded, style);
     apply_render_style_to(*aspects.shaded_faces, aspects.material, style);
-    apply_render_style_to(*aspects.faded_faces, faded, style);
 }
 
 std::optional<gp_Trsf> mtk::to_placement(const double* matrix) {

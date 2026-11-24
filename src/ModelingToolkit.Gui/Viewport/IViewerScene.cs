@@ -34,7 +34,8 @@ internal interface IViewerScene
 
     void RemoveInstance(int instance);
 
-    void SetSelection(ReadOnlySpan<int> instances);
+    /// <summary>Shows instances as selected, and those selected last, in place of those before.</summary>
+    void SetSelection(ReadOnlySpan<int> instances, ReadOnlySpan<int> active);
 
     /// <summary>Makes instances not found under the pointer, in place of those before: what is behind them is.</summary>
     void SetUnpickable(ReadOnlySpan<int> instances);

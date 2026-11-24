@@ -392,15 +392,18 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
-    /// Shows as selected the instances of a node of the model tree, given its path, in the viewer that shows the scene;
-    /// none for null.
+    /// Shows as selected the instances of nodes of the model tree, given their paths, in the viewer that shows the scene;
+    /// those of the last one as selected last.
     /// </summary>
-    public void ShowSelectionIn(IViewerScene viewer, IReadOnlyList<Entity>? path)
+    public void ShowSelectionIn(IViewerScene viewer, IReadOnlyList<IReadOnlyList<Entity>> paths)
     {
-        int[] selected = path is null
-            ? []
-            : _shownInstances.Take(InstancesOf(path)).Where(instance => instance >= 0).ToArray();
-        viewer.SetSelection(selected);
+        ArgumentNullException.ThrowIfNull(viewer);
+        ArgumentNullException.ThrowIfNull(paths);
+        int[] Shown(IReadOnlyList<Entity> path) =>
+            [.. _shownInstances.Take(InstancesOf(path)).Where(instance => instance >= 0)];
+        int[] selected = [.. paths.Take(paths.Count - 1).SelectMany(Shown)];
+        int[] active = paths.Count > 0 ? Shown(paths[^1]) : [];
+        viewer.SetSelection(selected, active);
     }
 
     /// <summary>

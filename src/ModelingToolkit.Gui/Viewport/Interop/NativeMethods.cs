@@ -50,7 +50,8 @@ internal static partial class NativeMethods
     public static partial NativeStatus RemoveMesh(ViewerHandle viewer, int mesh);
 
     [LibraryImport(LibraryName, EntryPoint = "mtk_viewer_set_selection")]
-    public static unsafe partial NativeStatus SetSelection(ViewerHandle viewer, int* instances, int count);
+    public static unsafe partial NativeStatus SetSelection(
+        ViewerHandle viewer, int* instances, int count, int* active, int activeCount);
 
     [LibraryImport(LibraryName, EntryPoint = "mtk_viewer_set_unpickable")]
     public static unsafe partial NativeStatus SetUnpickable(ViewerHandle viewer, int* instances, int count);

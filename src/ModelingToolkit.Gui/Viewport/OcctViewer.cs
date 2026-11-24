@@ -238,14 +238,15 @@ internal sealed class OcctViewer : IViewerScene, IDisposable
     }
 
     /// <summary>
-    /// Shows instances as selected, in place of the previous selection: the others are faded and drawn behind them.
-    /// With none selected, or all, none is faded.
+    /// Shows instances as selected, in place of the previous selection, their edges in the colour of the highlight; and
+    /// those selected last, their edges wider.
     /// </summary>
-    public unsafe void SetSelection(ReadOnlySpan<int> instances)
+    public unsafe void SetSelection(ReadOnlySpan<int> instances, ReadOnlySpan<int> active)
     {
         fixed (int* values = instances)
+        fixed (int* last = active)
         {
-            NativeMethods.SetSelection(_handle, values, instances.Length).ThrowIfFailed();
+            NativeMethods.SetSelection(_handle, values, instances.Length, last, active.Length).ThrowIfFailed();
         }
     }
 

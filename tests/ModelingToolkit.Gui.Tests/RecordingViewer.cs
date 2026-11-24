@@ -93,13 +93,17 @@ internal sealed class RecordingViewer : IViewerScene
         Unpickable = instances.ToArray();
     }
 
-    public void SetSelection(ReadOnlySpan<int> instances)
+    /// <summary>The instances selected last.</summary>
+    public int[] ActiveSelection { get; private set; } = [];
+
+    public void SetSelection(ReadOnlySpan<int> instances, ReadOnlySpan<int> active)
     {
-        foreach (int instance in instances)
+        foreach (int instance in (int[])[.. instances, .. active])
         {
             Assert.True(Instances.ContainsKey(instance));
         }
         Selection = instances.ToArray();
+        ActiveSelection = active.ToArray();
     }
 
     /// <summary>The elements highlighted as selected.</summary>

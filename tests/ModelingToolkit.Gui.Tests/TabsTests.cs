@@ -299,14 +299,14 @@ public sealed class TabsTests : IDisposable
     }
 
     [Fact]
-    public async Task TheViewEmphasizesTheNodeSelectedInTheOutline()
+    public async Task TheViewShowsTheNodeSelectedInTheOutlineAsSelected()
     {
         await OpenParts();
-        Assert.Null(Model.EmphasizedPath);
+        Assert.Empty(Model.SelectedPaths);
 
         Model.ModelTree.SelectCommand.Execute(new Entity[] { _left, _box });
 
-        Assert.Equal([_left, _box], Model.EmphasizedPath);
+        Assert.Equal([_left, _box], Assert.Single(Model.SelectedPaths));
     }
 
     [Fact]

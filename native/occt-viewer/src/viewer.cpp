@@ -186,17 +186,6 @@ mtk::Viewer::Viewer(void* parent) {
     viewer_->SetDefaultLights();
     viewer_->SetLightOn();
 
-    // Around a selection, the other instances are faded and drawn first, in a layer of their own; the default layer
-    // then clears the depth, so that the selection is drawn whole over them. The grid, drawn after both, is hidden only
-    // by what is not faded.
-    Graphic3d_ZLayerSettings faded_layer;
-    faded_layer.SetName("Faded");
-    faded_layer.SetClearDepth(false);
-    viewer_->InsertLayerBefore(faded_layer_, faded_layer, Graphic3d_ZLayerId_Default);
-    Graphic3d_ZLayerSettings default_layer = viewer_->ZLayerSettings(Graphic3d_ZLayerId_Default);
-    default_layer.SetClearDepth(true);
-    viewer_->SetZLayerSettings(Graphic3d_ZLayerId_Default, default_layer);
-
     context_ = new AIS_InteractiveContext(viewer_);
 
     // The vertical axis through the origin, which the grid on the ground does not draw, in a blue that goes with its red
@@ -323,6 +312,7 @@ void mtk::Viewer::set_colors(const mtk_viewer_colors& colors) {
 
     edge_color_ = to_color(colors.edges);
     outline_color_ = to_color(colors.outlines);
+    selection_color_ = highlight;
     set_display_mode(display_mode_);
     view_->Invalidate();
 }
@@ -368,6 +358,7 @@ int mtk::Viewer::add_instance(int mesh, int material, const double* transform) {
     const occ::handle<AIS_InteractiveObject> instance = make_instance(mesh, material, transform);
     context_->Display(instance, MeshObject::shaded_mode, 0, false); // shown, and picked as a whole
     instances_.push_back(instance);
+    instance_modes_.push_back(MeshObject::shaded_mode);
     instance_meshes_.push_back(mesh);
     return instance_count() - 1;
 }
@@ -375,12 +366,8 @@ int mtk::Viewer::add_instance(int mesh, int material, const double* transform) {
 void mtk::Viewer::set_instance(int index, int mesh, int material, const double* transform) {
     forget_highlighted(index);
     const occ::handle<AIS_InteractiveObject> instance = make_instance(mesh, material, transform);
-    const bool faded = instances_[index]->ZLayer() == faded_layer_;
     context_->Remove(instances_[index], false);
-    context_->Display(instance, faded ? MeshObject::faded_mode : MeshObject::shaded_mode, 0, false);
-    if (faded) {
-        context_->SetZLayer(instance, faded_layer_);
-    }
+    context_->Display(instance, instance_modes_[index], 0, false); // still selected, if it was
     if (index < static_cast<int>(unpickable_.size()) && unpickable_[index]) {
         context_->Deactivate(instance); // placed again as it is moved, still not under the pointer
     }
@@ -406,26 +393,20 @@ void mtk::Viewer::remove_mesh(int mesh) {
     std::erase_if(shared_meshes_, [mesh](const auto& entry) { return entry.first.first == mesh; });
 }
 
-void mtk::Viewer::set_selection(const int32_t* instances, int count) {
-    std::vector<bool> selected(instances_.size(), false);
+void mtk::Viewer::set_selection(const int32_t* instances, int count, const int32_t* active, int active_count) {
+    std::vector<int> modes(instances_.size(), MeshObject::shaded_mode);
     for (int i = 0; i < count; ++i) {
-        selected[instances[i]] = true;
+        modes[instances[i]] = MeshObject::selected_mode;
     }
-    const auto selected_count = std::count(selected.begin(), selected.end(), true);
-    const auto shown_count = std::count_if(instances_.begin(), instances_.end(), [](const auto& i) { return !i.IsNull(); });
-    const bool fading = selected_count > 0 && selected_count < shown_count;
-
+    for (int i = 0; i < active_count; ++i) {
+        modes[active[i]] = MeshObject::active_mode;
+    }
     for (size_t index = 0; index < instances_.size(); ++index) {
-        const occ::handle<AIS_InteractiveObject>& instance = instances_[index];
-        if (instance.IsNull()) {
-            continue;
-        }
-        const bool faded = fading && !selected[index];
-        if (faded != (instance->ZLayer() == faded_layer_)) {
-            context_->SetZLayer(instance, faded ? faded_layer_ : Graphic3d_ZLayerId_Default);
-            context_->SetDisplayMode(instance, faded ? MeshObject::faded_mode : MeshObject::shaded_mode, false);
+        if (!instances_[index].IsNull() && modes[index] != instance_modes_[index]) {
+            context_->SetDisplayMode(instances_[index], modes[index], false);
         }
     }
+    instance_modes_ = std::move(modes);
     view_->Invalidate();
 }
 
@@ -584,22 +565,29 @@ void mtk::Viewer::show_view(mtk_viewer_view view) {
     view_->Invalidate();
 }
 
+// The edges of what is selected: a pixel wider than the outlines.
+float mtk::Viewer::selected_width() const {
+    return static_cast<float>((outline_width_ + 1.0) * scale_);
+}
+
 mtk::EdgeStyle mtk::Viewer::edge_style() const {
     if (display_mode_ == MTK_VIEWER_DISPLAY_RENDERED) {
-        return EdgeStyle{false, false, false, 1.0f, edge_color_}; // as things look, without lines
+        return EdgeStyle{false, false, false, 1.0f, edge_color_, false, selection_color_, selected_width()};
+        // as things look, without lines
     }
     const bool wireframe = display_mode_ == MTK_VIEWER_DISPLAY_WIREFRAME;
     if (render_style_ == MTK_VIEWER_RENDER_CAD) {
         // The edges of their own outline the faces in every mode; without faces, they keep the colour that stands out
         // from the ground, and the meshes without edges show those of their triangles.
         return EdgeStyle{wireframe, true, !wireframe, static_cast<float>(outline_width_ * scale_),
-                         wireframe ? edge_color_ : outline_color_, true};
+                         wireframe ? edge_color_ : outline_color_, true, selection_color_, selected_width()};
     }
     // The edges are drawn in the modes with edges, those of their own where meshes have them, else those of the
     // triangles, one unit wide, as the lines that the tools draw over the view; the meshes made of lines only in every
     // mode, as they would otherwise not show.
     const bool edges = display_mode_ != MTK_VIEWER_DISPLAY_SHADED;
-    return EdgeStyle{edges, edges, true, static_cast<float>(edge_width_ * scale_), edge_color_, true};
+    return EdgeStyle{edges, edges, true, static_cast<float>(edge_width_ * scale_), edge_color_, true, selection_color_,
+                     selected_width()};
 }
 
 // The CAD render style lights the faces from the upper left of the camera, so that faces turned differently take
@@ -1409,20 +1397,21 @@ mtk_status mtk_viewer_remove_mesh(mtk_viewer* viewer, int32_t mesh) {
     });
 }
 
-mtk_status mtk_viewer_set_selection(mtk_viewer* viewer, const int32_t* instances, int32_t count) {
+mtk_status mtk_viewer_set_selection(mtk_viewer* viewer, const int32_t* instances, int32_t count,
+                                    const int32_t* active, int32_t active_count) {
     return mtk::guarded([&] {
-        if (viewer == nullptr || (instances == nullptr && count != 0)) {
-            return mtk::invalid_argument("viewer must not be null, nor instances unless count is 0.");
+        if (viewer == nullptr || (instances == nullptr && count != 0) || (active == nullptr && active_count != 0)) {
+            return mtk::invalid_argument("viewer must not be null, nor instances and active unless their count is 0.");
         }
-        if (count < 0) {
-            return mtk::invalid_argument("count must not be negative.");
+        if (count < 0 || active_count < 0) {
+            return mtk::invalid_argument("The counts must not be negative.");
         }
-        for (int32_t i = 0; i < count; ++i) {
-            if (!viewer->has_instance(instances[i])) {
+        for (int32_t i = 0; i < count + active_count; ++i) {
+            if (!viewer->has_instance(i < count ? instances[i] : active[i - count])) {
                 return mtk::invalid_argument("The selection refers to an instance that the viewer does not have.");
             }
         }
-        viewer->set_selection(instances, count);
+        viewer->set_selection(instances, count, active, active_count);
         return MTK_STATUS_OK;
     });
 }

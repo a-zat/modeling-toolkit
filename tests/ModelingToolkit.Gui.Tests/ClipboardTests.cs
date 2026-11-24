@@ -33,8 +33,7 @@ public sealed class ClipboardTests : IDisposable
         Assert.Equal(box.GetBoundingBox(), pasted.GetBoundingBox());
         Assert.Same(pasted, viewModel.ActiveWorkspace.ModelTree.SelectedNode?.Entity);
         Assert.True(Assert.IsType<SelectTool>(viewModel.ActiveWorkspace.ActiveTool).IsPlacing);
-        Assert.True(viewModel.ActiveWorkspace.SelectedInView); // not shown in front of the rest, as from the outline
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.Equal([pasted], Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
         Assert.Contains("Paste", viewModel.UndoTip, StringComparison.Ordinal);
 
         viewModel.EscapeCommand.Execute(null);

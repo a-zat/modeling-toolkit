@@ -426,18 +426,18 @@ public sealed class MainWindowViewModelTests
         await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
         ModelNodeViewModel mesh = Flatten(viewModel.ActiveWorkspace.ModelTree.Model!).Last();
         viewModel.ActiveWorkspace.ModelTree.SelectedNode = mesh;
-        Assert.NotNull(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.NotEmpty(viewModel.ActiveWorkspace.SelectedPaths);
 
         viewModel.ToggleWalkCommand.Execute(null);
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedPaths);
         viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(mesh.Path, null, new Point3d(1, 2, 3),
             new System.Numerics.Vector3(0, 0, 1), KeyModifiers.None, 1, ViewportInputKind.Click));
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedPaths);
         Assert.Empty(viewModel.ActiveWorkspace.ShownElements);
         Assert.Empty(viewModel.ActiveWorkspace.Overlay.Lines);
 
         viewModel.EscapeCommand.Execute(null);
-        Assert.NotNull(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.NotEmpty(viewModel.ActiveWorkspace.SelectedPaths);
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public sealed class MainWindowViewModelTests
         Assert.False(viewModel.ActiveWorkspace.IsEditable);
         Assert.False(viewModel.ActiveWorkspace.ActiveTool.IsActive);
         Assert.Empty(viewModel.ActiveWorkspace.ToolHint);
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath); // nothing highlighted
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedPaths); // nothing highlighted
         viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(mesh, null, default, default, KeyModifiers.None, 1,
             ViewportInputKind.Click));
         Assert.Equal("Nothing there to interact with.", viewModel.StatusMessage);
@@ -463,7 +463,7 @@ public sealed class MainWindowViewModelTests
         Assert.True(viewModel.ActiveWorkspace.IsEditable);
         Assert.True(viewModel.ActiveWorkspace.ActiveTool.IsActive);
         Assert.NotEmpty(viewModel.ActiveWorkspace.ToolHint);
-        Assert.NotNull(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.NotEmpty(viewModel.ActiveWorkspace.SelectedPaths);
     }
 
     [Fact]
@@ -486,7 +486,7 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task ASelectionInTheViewIsFramedByItsBoxOneInTheOutlineIsShownInFrontOfTheRest()
+    public async Task AComponentIsFramedByItsBoxSelectedInTheViewOrInTheOutlineAlike()
     {
         MainWindowViewModel viewModel = Create();
         await viewModel.LoadAsync(Paths.Asset("gltf", "CesiumMilkTruck.glb"));
@@ -495,15 +495,14 @@ public sealed class MainWindowViewModelTests
         // A click in the 3D view, through the select tool.
         viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(reference.Path, null, default, default, KeyModifiers.None, 1,
             ViewportInputKind.Click));
-        Assert.True(viewModel.ActiveWorkspace.SelectedInView);
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.Equal(reference.Path, Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
         Assert.Equal(12, viewModel.ActiveWorkspace.Overlay.Lines.Count(line => line.Width == 1.5)); // its box, besides the arrows to turn
 
         viewModel.ActiveWorkspace.ModelTree.SelectedNode = null;
+        Assert.Empty(viewModel.ActiveWorkspace.SelectedPaths);
         viewModel.ActiveWorkspace.ModelTree.SelectedNode = reference;
-        Assert.False(viewModel.ActiveWorkspace.SelectedInView);
-        Assert.Equal(reference.Path, viewModel.ActiveWorkspace.EmphasizedPath);
-        Assert.Equal(3, viewModel.ActiveWorkspace.Overlay.Lines.Count); // no box, its axes
+        Assert.Equal(reference.Path, Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
+        Assert.Equal(12, viewModel.ActiveWorkspace.Overlay.Lines.Count(line => line.Width == 1.5));
     }
 
     [Fact]
@@ -516,8 +515,6 @@ public sealed class MainWindowViewModelTests
 
         SelectTool select = Assert.IsType<SelectTool>(viewModel.ActiveWorkspace.ActiveTool);
         Assert.True(select.IsPlacing);
-        Assert.True(viewModel.ActiveWorkspace.SelectedInView);
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
         BlockReference imported = Assert.IsType<BlockReference>(viewModel.ActiveWorkspace.ModelTree.SelectedNode!.Entity);
         var down = new PointerRay(new Point3d(500, 300, 1000), new Vector3d(0, 0, -1), 1, 0);
         viewModel.ActiveWorkspace.ViewInputCommand.Execute(new ViewportPick(null, null, default, default, KeyModifiers.None, 1,
@@ -573,21 +570,29 @@ public sealed class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task EscapeBringsWhatTheOutlineShowsInFrontOfTheRestBackAmongIt()
+    public async Task SeveralEntitiesSelectedAreAllShownTheLastOneLastInOneBoxWithoutHandles()
     {
         MainWindowViewModel viewModel = CreateWithKernel();
-        await viewModel.LoadAsync(Paths.Asset("gltf", "CesiumMilkTruck.glb"));
-        ModelNodeViewModel reference = Flatten(viewModel.ActiveWorkspace.ModelTree.Model!).First(node => node.IsReference);
-        viewModel.ActiveWorkspace.ActivateToolCommand.Execute(viewModel.ActiveWorkspace.Tools.First(item => item.Tool is MoveTool));
+        await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
+        var first = new MeshEntity([new(0, 0, 0), new(1000, 0, 0), new(0, 1000, 0)], [new Triangle(0, 1, 2)]);
+        var second = new MeshEntity([new(3000, 0, 500), new(4000, 0, 500), new(3000, 1000, 500)], [new Triangle(0, 1, 2)]);
+        viewModel.Document!.Root.Entities.Add(first);
+        viewModel.Document.Root.Entities.Add(second);
+        WorkspaceViewModel workspace = viewModel.ActiveWorkspace;
+        void Click(Entity entity, KeyModifiers modifiers) => workspace.ViewInputCommand.Execute(new ViewportPick(
+            [entity], null, default, new System.Numerics.Vector3(0, 0, 1), modifiers, 1, ViewportInputKind.Click));
 
-        viewModel.ActiveWorkspace.ModelTree.SelectedNode = reference;
-        Assert.NotNull(viewModel.ActiveWorkspace.EmphasizedPath);
-        Assert.Equal(3, viewModel.ActiveWorkspace.Overlay.Lines.Count); // its axes
-        viewModel.EscapeCommand.Execute(null);
+        Click(first, KeyModifiers.None);
+        Assert.DoesNotContain(workspace.Overlay.Lines, line => line.Width == 1.5); // a mesh alone has no box
+        Click(second, KeyModifiers.Shift);
 
-        Assert.True(viewModel.ActiveWorkspace.SelectedInView);
-        Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath);
-        Assert.Same(reference, viewModel.ActiveWorkspace.ModelTree.SelectedNode);
+        Assert.Equal([[first], [second]], workspace.SelectedPaths);
+        // One box around both, from the corner of the one to that of the other.
+        List<Point3d> corners = [.. workspace.Overlay.Lines.Where(line => line.Width == 1.5).SelectMany(line => line.Points)];
+        Assert.Equal(24, corners.Count);
+        Assert.Contains(new Point3d(0, 0, 0), corners);
+        Assert.Contains(new Point3d(4000, 1000, 500), corners);
+        Assert.Empty(workspace.Handles);
     }
 
     [Fact]
@@ -624,11 +629,10 @@ public sealed class MainWindowViewModelTests
         viewModel.Document!.Root.Entities.Add(loose);
         viewModel.ActiveWorkspace.ViewInputCommand.Execute(
             new ViewportPick([loose], null, default, new System.Numerics.Vector3(0, 0, 1), KeyModifiers.None));
-        Assert.Equal([loose], viewModel.ActiveWorkspace.EmphasizedPath);
+        Assert.Equal([loose], Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
 
         viewModel.ActiveWorkspace.ActivateToolCommand.Execute(viewModel.ActiveWorkspace.Tools.First(item => item.Tool is MoveTool));
 
-        Assert.True(viewModel.ActiveWorkspace.SelectedInView);
         Assert.DoesNotContain(viewModel.ActiveWorkspace.Overlay.Markers, marker => marker.Shape == MarkerShape.Square);
     }
 

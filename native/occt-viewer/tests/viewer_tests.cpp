@@ -305,7 +305,7 @@ TEST(Viewer, NumbersWhatItAddsToTheSceneFromZero) {
     EXPECT_EQ(mtk_viewer_add_instance(viewer.get(), 0, 0, identity, &instance), MTK_STATUS_INVALID_ARGUMENT)
         << "the materials were cleared";
     EXPECT_EQ(instance, 0);
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &instance, 1), MTK_STATUS_INVALID_ARGUMENT)
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &instance, 1, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT)
         << "the instances were cleared";
 }
 
@@ -393,7 +393,7 @@ TEST(Viewer, HighlightsTheElementsOfTheShapesOfItsInstances) {
     EXPECT_EQ(mtk_viewer_set_highlighted_elements(viewer.get(), elements, 4), MTK_STATUS_OK)
         << mtk_viewer_last_error_message();
     EXPECT_EQ(mtk_viewer_set_display_mode(viewer.get(), MTK_VIEWER_DISPLAY_WIREFRAME), MTK_STATUS_OK);
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &copied, 1), MTK_STATUS_OK);
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &copied, 1, nullptr, 0), MTK_STATUS_OK);
     const mtk_viewer_colors darker = colors(0.3f);
     EXPECT_EQ(mtk_viewer_set_colors(viewer.get(), &darker), MTK_STATUS_OK);
 
@@ -570,7 +570,7 @@ TEST(Viewer, ShowsMeshesWithEdgesOfTheirOwnInEveryDisplayMode) {
     for (int32_t mode : {MTK_VIEWER_DISPLAY_WIREFRAME, MTK_VIEWER_DISPLAY_SHADED_WITH_EDGES,
                          MTK_VIEWER_DISPLAY_SHADED}) {
         EXPECT_EQ(mtk_viewer_set_display_mode(viewer.get(), mode), MTK_STATUS_OK) << mtk_viewer_last_error_message();
-        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &first, 1), MTK_STATUS_OK) << mtk_viewer_last_error_message();
+        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &first, 1, nullptr, 0), MTK_STATUS_OK) << mtk_viewer_last_error_message();
     }
 }
 
@@ -603,7 +603,7 @@ TEST(Viewer, SelectsAnyOfItsInstances) {
     ViewerPtr viewer = create_viewer(parent);
     const int32_t mesh = add_mesh(viewer.get(), Square().mesh());
     const int32_t material = add_material(viewer.get(), grey());
-    // A connected instance and one with triangles of its own, both faded and shaded again.
+    // A connected instance and one with triangles of its own, both selected, selected last and shaded again.
     const double stretched[12] = {3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     const int32_t first = add_instance(viewer.get(), mesh, material, identity);
     const int32_t second = add_instance(viewer.get(), mesh, material, stretched);
@@ -612,11 +612,18 @@ TEST(Viewer, SelectsAnyOfItsInstances) {
     const std::vector<std::vector<int32_t>> selections = {
         {first}, {second, third}, {third, third}, {first, second, third}, {}, {second}};
     for (const std::vector<int32_t>& selection : selections) {
-        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), selection.data(), static_cast<int32_t>(selection.size())),
+        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), selection.data(), static_cast<int32_t>(selection.size()), nullptr, 0),
                   MTK_STATUS_OK)
             << mtk_viewer_last_error_message();
     }
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 0), MTK_STATUS_OK);
+    const int32_t active[2] = {second, third};
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &first, 1, active, 2), MTK_STATUS_OK)
+        << mtk_viewer_last_error_message();
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 0, active, 2), MTK_STATUS_OK) << "selected last only";
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 0, nullptr, 0), MTK_STATUS_OK);
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 0, nullptr, 1), MTK_STATUS_INVALID_ARGUMENT);
+    const int32_t missing = 99;
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 0, &missing, 1), MTK_STATUS_INVALID_ARGUMENT);
 }
 
 TEST(Viewer, LeavesInstancesOutOfThePickAndBackIn) {
@@ -653,9 +660,9 @@ TEST(Viewer, ChangesAndRemovesInstancesKeepingTheIndicesOfTheOthers) {
     const int32_t first = add_instance(viewer.get(), first_mesh, material, identity);
     const int32_t second = add_instance(viewer.get(), first_mesh, material, identity);
     const int32_t third = add_instance(viewer.get(), first_mesh, material, identity);
-    ASSERT_EQ(mtk_viewer_set_selection(viewer.get(), &first, 1), MTK_STATUS_OK) << mtk_viewer_last_error_message();
+    ASSERT_EQ(mtk_viewer_set_selection(viewer.get(), &first, 1, nullptr, 0), MTK_STATUS_OK) << mtk_viewer_last_error_message();
 
-    // Faded and shown again, connected and with triangles of its own.
+    // Selected and placed again, connected and with triangles of its own.
     EXPECT_EQ(mtk_viewer_set_instance(viewer.get(), second, second_mesh, other_material, stretched), MTK_STATUS_OK)
         << mtk_viewer_last_error_message();
     EXPECT_EQ(mtk_viewer_set_instance(viewer.get(), first, second_mesh, material, identity), MTK_STATUS_OK)
@@ -667,8 +674,8 @@ TEST(Viewer, ChangesAndRemovesInstancesKeepingTheIndicesOfTheOthers) {
 
     EXPECT_EQ(add_instance(viewer.get(), second_mesh, material, identity), 3) << "indices are not given again";
     const int32_t both[2] = {first, second};
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), both, 2), MTK_STATUS_OK) << mtk_viewer_last_error_message();
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &third, 1), MTK_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), both, 2, nullptr, 0), MTK_STATUS_OK) << mtk_viewer_last_error_message();
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &third, 1, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_remove_instance(viewer.get(), third), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_set_instance(viewer.get(), third, second_mesh, material, identity),
               MTK_STATUS_INVALID_ARGUMENT);
@@ -767,10 +774,10 @@ TEST(Viewer, RejectsSelectionsOfInstancesItDoesNotHave) {
     const int32_t instance = add_instance(viewer.get(), mesh, add_material(viewer.get(), grey()), identity);
 
     for (int32_t missing : {instance + 1, -1}) {
-        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &missing, 1), MTK_STATUS_INVALID_ARGUMENT) << missing;
+        EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &missing, 1, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT) << missing;
         EXPECT_STRNE(mtk_viewer_last_error_message(), "");
     }
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &instance, -1), MTK_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), &instance, -1, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT);
 }
 
 TEST(Viewer, RejectsPositionsAndDeltasThatAreNotFinite) {
@@ -836,8 +843,8 @@ TEST(Viewer, NullArgumentsAreRejected) {
     EXPECT_EQ(mtk_viewer_add_material(viewer.get(), &material, nullptr), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_add_instance(nullptr, 0, 0, identity, &flag), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_add_instance(viewer.get(), 0, 0, identity, nullptr), MTK_STATUS_INVALID_ARGUMENT);
-    EXPECT_EQ(mtk_viewer_set_selection(nullptr, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT);
-    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 1), MTK_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(mtk_viewer_set_selection(nullptr, nullptr, 0, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(mtk_viewer_set_selection(viewer.get(), nullptr, 1, nullptr, 0), MTK_STATUS_INVALID_ARGUMENT);
     mtk_viewer_pick pick{};
     EXPECT_EQ(mtk_viewer_take_pick(nullptr, &flag, &pick), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_take_pick(viewer.get(), nullptr, &pick), MTK_STATUS_INVALID_ARGUMENT);

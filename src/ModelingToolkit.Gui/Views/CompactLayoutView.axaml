@@ -12,7 +12,7 @@
     <DataTemplate x:Key="WorkspaceView" DataType="vm:WorkspaceViewModel">
       <viewport:ViewportView IsVisible="{Binding IsActive}" Root="{Binding Root}" TakesDrags="{Binding ToolTakesDrags}"
                              MiddleButtonOrbits="{Binding Shell.OrbitsWithMiddleButton}"
-                             Selection="{Binding EmphasizedPath}"
+                             Selection="{Binding SelectedPaths}"
                              InputCommand="{Binding ViewInputCommand}"
                              IsWindowSelectionEnabled="{Binding IsSelecting}"
                              WindowSelectCommand="{Binding WindowSelectCommand}"

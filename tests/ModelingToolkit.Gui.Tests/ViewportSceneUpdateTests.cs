@@ -240,9 +240,9 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
 
         wheel.Entities.RemoveAt(0);
         scene.Update();
-        scene.ShowSelectionIn(viewer, [reference]);
+        scene.ShowSelectionIn(viewer, [[reference]]);
 
-        Assert.Equal([1], viewer.Selection);
+        Assert.Equal([1], viewer.ActiveSelection);
     }
 
     [Fact]

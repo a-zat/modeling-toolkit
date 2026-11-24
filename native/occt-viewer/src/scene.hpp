@@ -86,41 +86,42 @@ private:
 void add_element_sensitives(const occ::handle<SelectMgr_Selection>& selection,
                             const occ::handle<SelectMgr_SelectableObject>& object, const Mesh& mesh);
 
-// The aspects of the triangles of a material: shaded, and faded around a selection; with the edges of the triangles in
-// the display modes that draw edges, or only faces, for the meshes with edges of their own. The material they were made
-// from shades them again in another render style.
+// The aspects of the triangles of a material: with the edges of the triangles in the display modes that draw edges,
+// or only faces, for the meshes with edges of their own. The material they were made from shades them again in another
+// render style.
 struct MaterialAspects {
     occ::handle<Graphic3d_AspectFillArea3d> shaded;
-    occ::handle<Graphic3d_AspectFillArea3d> faded;
     occ::handle<Graphic3d_AspectFillArea3d> shaded_faces;
-    occ::handle<Graphic3d_AspectFillArea3d> faded_faces;
     mtk_viewer_material material;
 };
 
-// The aspects of the edges of their own of the meshes, shaded and faded, and of the meshes made of edges only, which
-// stay when the edges of the faces are hidden.
+// The aspects of the edges of their own of the meshes, and of the meshes made of edges only, as they are, selected and
+// selected last, in the colour of the selection.
 struct EdgeAspects {
     occ::handle<Graphic3d_AspectFillArea3d> shaded;
-    occ::handle<Graphic3d_AspectFillArea3d> faded;
+    occ::handle<Graphic3d_AspectFillArea3d> selected;
+    occ::handle<Graphic3d_AspectFillArea3d> active;
     occ::handle<Graphic3d_AspectFillArea3d> lines;
-    occ::handle<Graphic3d_AspectFillArea3d> faded_lines;
+    occ::handle<Graphic3d_AspectFillArea3d> selected_lines;
+    occ::handle<Graphic3d_AspectFillArea3d> active_lines;
 };
 
-// A mesh of the scene with a material, in two display modes: shaded, and faded around a selection. Each presentation
-// is computed once, the faded one when first needed: the instances show them through an AIS_ConnectedInteractive
+// A mesh of the scene with a material, in three display modes: shaded, selected, and selected last, the edges drawn in
+// the colour of the selection. Each presentation is computed once, when first needed: the instances show them through an AIS_ConnectedInteractive
 // each, which shares them, and so their buffers on the graphics card.
 class MeshObject : public AIS_InteractiveObject {
     DEFINE_STANDARD_RTTI_INLINE(MeshObject, AIS_InteractiveObject)
 
 public:
     static constexpr int shaded_mode = 0;
-    static constexpr int faded_mode = 1;
+    static constexpr int selected_mode = 1;
+    static constexpr int active_mode = 2;
 
     // materials: those of the viewer, which the faces with materials of their own take, kept by the viewer.
     MeshObject(const Mesh& mesh, const MaterialAspects& aspects, const EdgeAspects& edge_aspects,
                const std::vector<MaterialAspects>& materials);
 
-    bool AcceptDisplayMode(const int mode) const override { return mode == shaded_mode || mode == faded_mode; }
+    bool AcceptDisplayMode(const int mode) const override { return mode >= shaded_mode && mode <= active_mode; }
 
     const Mesh& mesh() const { return mesh_; }
 
@@ -169,6 +170,8 @@ struct EdgeStyle {
     float outline_width = 1.0f;  // in pixels
     Quantity_Color color;
     bool lines = false;          // the meshes made of edges only
+    Quantity_Color selected_color; // of the edges of what is selected, drawn in every mode
+    float selected_width = 1.0f;   // in pixels; wider for what was selected last
 };
 
 // Changes the aspects to a display mode, with the edges of the triangles as the style says. The presentations that use

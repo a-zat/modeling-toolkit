@@ -176,7 +176,7 @@ MTK_VIEWER_API mtk_status mtk_viewer_add_instance(mtk_viewer* viewer, int32_t me
 
 /*
  * Changes the mesh, the material and the placement of an instance, as mtk_viewer_add_instance takes them, keeping its
- * index and whether it is faded around the selection.
+ * index and whether it is selected.
  */
 MTK_VIEWER_API mtk_status mtk_viewer_set_instance(mtk_viewer* viewer, int32_t instance, int32_t mesh, int32_t material,
                                                   const double* transform);
@@ -188,10 +188,12 @@ MTK_VIEWER_API mtk_status mtk_viewer_remove_instance(mtk_viewer* viewer, int32_t
 MTK_VIEWER_API mtk_status mtk_viewer_remove_mesh(mtk_viewer* viewer, int32_t mesh);
 
 /*
- * Shows count instances as selected, in place of the previous selection: the others are faded and drawn behind them,
- * so that the selection stands out. With none selected, or all, none is faded. instances may be null when count is 0.
+ * Shows count instances as selected, in place of the previous selection, their edges in the colour of the highlight,
+ * in every display mode; and active_count instances as selected last, their edges wider. An instance may be in both
+ * lists. instances and active may be null when their count is 0.
  */
-MTK_VIEWER_API mtk_status mtk_viewer_set_selection(mtk_viewer* viewer, const int32_t* instances, int32_t count);
+MTK_VIEWER_API mtk_status mtk_viewer_set_selection(mtk_viewer* viewer, const int32_t* instances, int32_t count,
+                                                   const int32_t* active, int32_t active_count);
 
 /*
  * Makes count instances not found under the pointer, by the hover and by clicks, in place of those made so before: the

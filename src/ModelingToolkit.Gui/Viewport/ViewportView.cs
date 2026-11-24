@@ -63,8 +63,8 @@ public sealed class ViewportView : Border, IViewCamera
         set => SetValue(TakesDragsProperty, value);
     }
 
-    public static readonly StyledProperty<IReadOnlyList<Entity>?> SelectionProperty =
-        AvaloniaProperty.Register<ViewportView, IReadOnlyList<Entity>?>(nameof(Selection));
+    public static readonly StyledProperty<IReadOnlyList<IReadOnlyList<Entity>>> SelectionProperty =
+        AvaloniaProperty.Register<ViewportView, IReadOnlyList<IReadOnlyList<Entity>>>(nameof(Selection), []);
 
     public static readonly StyledProperty<ICommand?> InputCommandProperty =
         AvaloniaProperty.Register<ViewportView, ICommand?>(nameof(InputCommand));
@@ -411,10 +411,10 @@ public sealed class ViewportView : Border, IViewCamera
     }
 
     /// <summary>
-    /// The selected node of the model tree, as its path: the entities from the root to the node, empty for the whole
-    /// root. The rest is faded around it. Null for none.
+    /// The selected nodes of the model tree, as their paths: the entities from the root to each node; the last one is the
+    /// node selected last.
     /// </summary>
-    public IReadOnlyList<Entity>? Selection
+    public IReadOnlyList<IReadOnlyList<Entity>> Selection
     {
         get => GetValue(SelectionProperty);
         set => SetValue(SelectionProperty, value);

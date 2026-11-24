@@ -85,12 +85,11 @@ public sealed class EditingTests
                 new ViewportPick(picked, null, default, new System.Numerics.Vector3(0, 0, 1), KeyModifiers.None));
 
             Pick([loose]);
-            Assert.True(viewModel.ActiveWorkspace.SelectedInView);
-            Assert.Equal([loose], viewModel.ActiveWorkspace.EmphasizedPath);
+            Assert.Equal([loose], Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
             Assert.Empty(viewModel.ActiveWorkspace.Handles);
 
             Pick([component, ((BlockReference)component).Block.Entities[0]]);
-            Assert.Null(viewModel.ActiveWorkspace.EmphasizedPath); // a component is framed by its box instead
+            Assert.Equal([component], Assert.Single(viewModel.ActiveWorkspace.SelectedPaths));
         }
         finally
         {
