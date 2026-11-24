@@ -565,29 +565,23 @@ void mtk::Viewer::show_view(mtk_viewer_view view) {
     view_->Invalidate();
 }
 
-// The edges of what is selected: a pixel wider than the outlines.
-float mtk::Viewer::selected_width() const {
-    return static_cast<float>((outline_width_ + 1.0) * scale_);
-}
-
 mtk::EdgeStyle mtk::Viewer::edge_style() const {
     if (display_mode_ == MTK_VIEWER_DISPLAY_RENDERED) {
-        return EdgeStyle{false, false, false, 1.0f, edge_color_, false, selection_color_, selected_width()};
-        // as things look, without lines
+        // As things look, without lines.
+        return EdgeStyle{false, false, false, 1.0f, edge_color_, false, selection_color_};
     }
     const bool wireframe = display_mode_ == MTK_VIEWER_DISPLAY_WIREFRAME;
     if (render_style_ == MTK_VIEWER_RENDER_CAD) {
         // The edges of their own outline the faces in every mode; without faces, they keep the colour that stands out
         // from the ground, and the meshes without edges show those of their triangles.
         return EdgeStyle{wireframe, true, !wireframe, static_cast<float>(outline_width_ * scale_),
-                         wireframe ? edge_color_ : outline_color_, true, selection_color_, selected_width()};
+                         wireframe ? edge_color_ : outline_color_, true, selection_color_};
     }
     // The edges are drawn in the modes with edges, those of their own where meshes have them, else those of the
     // triangles, one unit wide, as the lines that the tools draw over the view; the meshes made of lines only in every
     // mode, as they would otherwise not show.
     const bool edges = display_mode_ != MTK_VIEWER_DISPLAY_SHADED;
-    return EdgeStyle{edges, edges, true, static_cast<float>(edge_width_ * scale_), edge_color_, true, selection_color_,
-                     selected_width()};
+    return EdgeStyle{edges, edges, true, static_cast<float>(edge_width_ * scale_), edge_color_, true, selection_color_};
 }
 
 // The CAD render style lights the faces from the upper left of the camera, so that faces turned differently take

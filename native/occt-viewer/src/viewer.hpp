@@ -156,7 +156,6 @@ private:
     mtk_viewer_pick nothing_picked() const;
     // The edges that the display mode and the render style draw.
     EdgeStyle edge_style() const;
-    float selected_width() const;
     void apply_lights();
     void apply_environment(); // of the rendered display mode, or what the other modes show instead
     bool is_attached() const { return !window_.IsNull(); }

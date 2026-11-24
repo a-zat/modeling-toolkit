@@ -49,8 +49,9 @@ gp_Mat linear_part(const double* matrix) {
     return gp_Mat(matrix[0], matrix[1], matrix[2], matrix[4], matrix[5], matrix[6], matrix[8], matrix[9], matrix[10]);
 }
 
-// What was selected last has its edges wider than the rest of the selection, by this factor.
-constexpr float active_width_factor = 1.6f;
+// What is selected is tinted with the colour of the selection, so much opaque; what was selected last, more.
+constexpr float selected_tint_opacity = 0.38f;
+constexpr float active_tint_opacity = 0.5f;
 
 // In the CAD render style the faces have no highlights: a face turned to the light of the viewer gets about the whole
 // colour of its material, one turned away from it a little more than half (see Viewer::apply_lights).
@@ -206,10 +207,8 @@ void mtk::apply_display_mode(MaterialAspects& aspects, mtk_viewer_display_mode m
     // to the camera is thus hardly moved, and what is behind it, however close, stays hidden; a face seen edge-on is
     // moved by a few pixels of its slope, as little as the edges need.
     const float width = edges.outlines ? edges.outline_width : 1.0f;
-    // The edges of a selection are wider: the faces go deeper by as much, so as not to hide half of them.
-    const float deepest = std::max(width, edges.selected_width * active_width_factor);
     for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.shaded, aspects.shaded_faces}) {
-        aspect->SetPolygonOffsets(Aspect_POM_Fill, 0.75f * deepest + 1.0f, 2.0f);
+        aspect->SetPolygonOffsets(Aspect_POM_Fill, 0.75f * width + 1.0f, 2.0f);
     }
 }
 
@@ -276,13 +275,16 @@ mtk::EdgeAspects mtk::make_edge_aspects() {
         aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
         aspect->SetDrawEdges(false);
         aspect->SetPolygonOffsets(Aspect_POM_None, 0.0f, 0.0f); // at their depth: the faces go deeper instead
+        aspect->SetInteriorStyle(Aspect_IS_SOLID);
     }
+    aspects.selected->SetAlphaMode(Graphic3d_AlphaMode_Blend);
+    aspects.active->SetAlphaMode(Graphic3d_AlphaMode_Blend);
     return aspects;
 }
 
 void mtk::apply_display_mode(EdgeAspects& aspects, const EdgeStyle& edges) {
     // An empty interior draws nothing: the same presentations serve all the display modes. The edges are as wide as
-    // the outlines, or one pixel; those of a selection are drawn in every mode, wider.
+    // the outlines, or one pixel.
     const occ::handle<Graphic3d_ShaderProgram> program = edge_program(edges.outlines ? edges.outline_width : 1.0f);
     aspects.shaded->SetInteriorStyle(edges.own_edges ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
     aspects.lines->SetInteriorStyle(edges.lines ? Aspect_IS_SOLID : Aspect_IS_EMPTY);
@@ -290,12 +292,12 @@ void mtk::apply_display_mode(EdgeAspects& aspects, const EdgeStyle& edges) {
         aspect->SetShaderProgram(program);
         aspect->SetInteriorColor(Quantity_ColorRGBA(edges.color, 1.0f));
     }
-    const float active_width = edges.selected_width * active_width_factor;
-    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect :
-         {aspects.selected, aspects.active, aspects.selected_lines, aspects.active_lines}) {
-        const bool active = aspect == aspects.active || aspect == aspects.active_lines;
-        aspect->SetInteriorStyle(Aspect_IS_SOLID);
-        aspect->SetShaderProgram(edge_program(active ? active_width : edges.selected_width));
+    // A selection tints the faces, drawn again over them at their depth, where the faces go deeper; the meshes made of
+    // edges only take the colour of the selection.
+    aspects.selected->SetInteriorColor(Quantity_ColorRGBA(edges.selected_color, selected_tint_opacity));
+    aspects.active->SetInteriorColor(Quantity_ColorRGBA(edges.selected_color, active_tint_opacity));
+    for (const occ::handle<Graphic3d_AspectFillArea3d>& aspect : {aspects.selected_lines, aspects.active_lines}) {
+        aspect->SetShaderProgram(program);
         aspect->SetInteriorColor(Quantity_ColorRGBA(edges.selected_color, 1.0f));
     }
 }
@@ -356,18 +358,20 @@ void mtk::MeshObject::Compute(const occ::handle<PrsMgr_PresentationManager>&,
 
     if (!mesh_.edge_quads.IsNull()) {
         const occ::handle<Graphic3d_Group> edges = presentation->NewGroup();
-        const bool lines = mesh_.triangles.IsNull();
-        switch (mode) {
-        case selected_mode:
-            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.selected_lines : edge_aspects_.selected);
-            break;
-        case active_mode:
-            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.active_lines : edge_aspects_.active);
-            break;
-        default:
-            edges->SetGroupPrimitivesAspect(lines ? edge_aspects_.lines : edge_aspects_.shaded);
+        if (!mesh_.triangles.IsNull()) {
+            edges->SetGroupPrimitivesAspect(edge_aspects_.shaded);
+        } else if (mode == selected_mode || mode == active_mode) {
+            edges->SetGroupPrimitivesAspect(mode == active_mode ? edge_aspects_.active_lines : edge_aspects_.selected_lines);
+        } else {
+            edges->SetGroupPrimitivesAspect(edge_aspects_.lines);
         }
         edges->AddPrimitiveArray(mesh_.edge_quads);
+    }
+    if (!mesh_.triangles.IsNull() && (mode == selected_mode || mode == active_mode)) {
+        // The tint of the selection, over all the triangles.
+        const occ::handle<Graphic3d_Group> tint = presentation->NewGroup();
+        tint->SetGroupPrimitivesAspect(mode == active_mode ? edge_aspects_.active : edge_aspects_.selected);
+        tint->AddPrimitiveArray(mesh_.triangles);
     }
 }
 

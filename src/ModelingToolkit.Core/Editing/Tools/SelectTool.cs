@@ -326,7 +326,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             {
                 host.Open(component); // the first click selected it
             }
-            else if (input.Modifiers.HasFlag(ToolModifiers.Shift))
+            else if (Adds(input.Modifiers))
             {
                 host.ToggleEntity([component]); // with the others selected
             }
@@ -342,7 +342,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         else if (input.Pick.Element is { } element)
         {
-            if (input.Modifiers.HasFlag(ToolModifiers.Shift))
+            if (Adds(input.Modifiers))
             {
                 host.Elements.Toggle(element); // with the others selected, components too
             }
@@ -352,7 +352,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
                 host.Elements.Select(element);
             }
         }
-        else if (input.Modifiers.HasFlag(ToolModifiers.Shift))
+        else if (Adds(input.Modifiers))
         {
             host.ToggleEntity(path); // a mesh, with the others selected
         }
@@ -408,4 +408,8 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         return "Click to select the mesh, Shift-click to add or remove it";
     }
+
+    // Shift, or Command (Control elsewhere), adds what is clicked to the selection, or takes it out.
+    private static bool Adds(ToolModifiers modifiers) =>
+        (modifiers & (ToolModifiers.Shift | ToolModifiers.Meta | ToolModifiers.Control)) != 0;
 }

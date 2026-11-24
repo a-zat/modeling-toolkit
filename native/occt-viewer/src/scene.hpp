@@ -95,8 +95,8 @@ struct MaterialAspects {
     mtk_viewer_material material;
 };
 
-// The aspects of the edges of their own of the meshes, and of the meshes made of edges only, as they are, selected and
-// selected last, in the colour of the selection.
+// The aspects of the edges of their own of the meshes and of the meshes made of edges only; and those of a selection:
+// the tint of the faces selected and selected last, and the edges only meshes in the colour of the selection.
 struct EdgeAspects {
     occ::handle<Graphic3d_AspectFillArea3d> shaded;
     occ::handle<Graphic3d_AspectFillArea3d> selected;
@@ -106,8 +106,8 @@ struct EdgeAspects {
     occ::handle<Graphic3d_AspectFillArea3d> active_lines;
 };
 
-// A mesh of the scene with a material, in three display modes: shaded, selected, and selected last, the edges drawn in
-// the colour of the selection. Each presentation is computed once, when first needed: the instances show them through an AIS_ConnectedInteractive
+// A mesh of the scene with a material, in three display modes: shaded, selected, and selected last, the faces tinted
+// with the colour of the selection. Each presentation is computed once, when first needed: the instances show them through an AIS_ConnectedInteractive
 // each, which shares them, and so their buffers on the graphics card.
 class MeshObject : public AIS_InteractiveObject {
     DEFINE_STANDARD_RTTI_INLINE(MeshObject, AIS_InteractiveObject)
@@ -170,8 +170,7 @@ struct EdgeStyle {
     float outline_width = 1.0f;  // in pixels
     Quantity_Color color;
     bool lines = false;          // the meshes made of edges only
-    Quantity_Color selected_color; // of the edges of what is selected, drawn in every mode
-    float selected_width = 1.0f;   // in pixels; wider for what was selected last
+    Quantity_Color selected_color; // of what is selected, in every mode
 };
 
 // Changes the aspects to a display mode, with the edges of the triangles as the style says. The presentations that use

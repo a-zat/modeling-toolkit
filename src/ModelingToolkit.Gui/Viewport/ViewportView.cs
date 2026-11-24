@@ -718,7 +718,14 @@ public sealed class ViewportView : Border, IViewCamera
         if (_windowStart is { } start)
         {
             _windowStart = null;
-            SelectInWindow(start, e.GetPosition(_host), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            Point end = e.GetPosition(_host);
+            if (Math.Abs(end.X - start.X) + Math.Abs(end.Y - start.Y) < 4)
+            {
+                // Let go in place: a click with the key of the window, which adds to the selection.
+                Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Click });
+                return;
+            }
+            SelectInWindow(start, end, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
             return;
         }
         if (_grabbed is { } grabbed)
