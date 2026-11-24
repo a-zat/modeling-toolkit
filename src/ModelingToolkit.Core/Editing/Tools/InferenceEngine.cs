@@ -220,6 +220,14 @@ public sealed class InferenceEngine
             return new Inference(InferenceKind.Origin, origin, found.Plane);
         }
 
+        if (AnyDirection && from is { } movedFrom && pick.Ray is { } onRay && found.Kind == InferenceKind.OnFace &&
+            PlaneOf(found, pick) is { } facePlane)
+        {
+            // Moving onto a face, the point stays on it: along an axis only where the axis crosses the face.
+            return AxisOnPlane(onRay, movedFrom, axes, facePlane) is { } crossing
+                ? crossing with { Plane = found.Plane }
+                : found;
+        }
         if (from is { } drawnFrom && pick.Ray is { } pointer && found.Kind != InferenceKind.OnEdge)
         {
             // On a flat face, only along it: a line that leaves the face would not split it.
@@ -378,6 +386,59 @@ public sealed class InferenceEngine
         double t = between.Cross(a.Direction).Dot(across) / squared;
         Point3d onA = a.Point + a.Direction * s;
         return onA.DistanceTo(b.Point + b.Direction * t) < 1e-6 ? onA : null;
+    }
+
+    // The plane of the face a point is on: that of a flat face, or of a mesh at the point hit.
+    private static Plane? PlaneOf(Inference onFace, ToolPick pick) => onFace.Plane ?? (pick.Normal.Length > 0
+        ? new Plane(pick.Normal, pick.Normal.Dot(onFace.Point - Point3d.Origin))
+        : null);
+
+    // The point where an axis from a point crosses a plane, near the pointer: on the axis and on the plane at once.
+    private Inference? AxisOnPlane(PointerRay ray, Point3d from, Vector3d[] axes, Plane plane)
+    {
+        var directions = new List<(InferenceKind Kind, Vector3d Axis, bool OfObject)>
+        {
+            (InferenceKind.AxisX, axes[0], false), (InferenceKind.AxisY, axes[1], false),
+            (InferenceKind.AxisZ, axes[2], false),
+        };
+        if (ObjectAxes is [var objectX, var objectY, var objectZ])
+        {
+            foreach ((InferenceKind kind, Vector3d axis) in
+                     (ReadOnlySpan<(InferenceKind, Vector3d)>)
+                     [(InferenceKind.AxisX, objectX), (InferenceKind.AxisY, objectY), (InferenceKind.AxisZ, objectZ)])
+            {
+                Vector3d unit = axis.Normalized();
+                if (unit.Length > 0 && !axes.Any(other => Parallel(other, unit)))
+                {
+                    directions.Add((kind, unit, true));
+                }
+            }
+        }
+        Inference? best = null;
+        double bestUnits = SnapDistance;
+        foreach ((InferenceKind kind, Vector3d axis, bool ofObject) in directions)
+        {
+            Vector3d unit = axis.Normalized();
+            double across = plane.Normal.Dot(unit);
+            if (!Allows(kind) || Math.Abs(across) < 1e-9)
+            {
+                continue; // along the plane, it crosses it nowhere or everywhere
+            }
+            double t = (plane.Offset - plane.Normal.Dot(from - Point3d.Origin)) / across;
+            Point3d crossing = from + unit * t;
+            double depth = (crossing - ray.Origin).Dot(ray.Direction);
+            if (Math.Abs(t) < 1e-9 || depth <= 0)
+            {
+                continue;
+            }
+            double units = crossing.DistanceTo(ray.At(depth)) / ray.UnitSizeAt(crossing);
+            if (units < bestUnits)
+            {
+                best = new Inference(kind, crossing, null, unit) { OfObject = ofObject };
+                bestUnits = units;
+            }
+        }
+        return best;
     }
 
     // Along an axis, the reference line or its perpendicular in the plane, from a point, if the ray passes close.
