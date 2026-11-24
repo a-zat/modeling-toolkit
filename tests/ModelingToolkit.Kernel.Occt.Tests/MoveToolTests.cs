@@ -96,7 +96,7 @@ public sealed class MoveToolTests
     }
 
     [Fact]
-    public void Moved_onto_a_face_a_point_stays_on_it_and_snaps_to_an_axis_only_where_the_axis_crosses_it()
+    public void Moved_along_an_axis_onto_a_face_the_point_is_where_the_axis_crosses_it()
     {
         var block = new Block("Part");
         block.Entities.Add(new BrepEntity(_kernel, _kernel.MakeBox(10, 10, 10)));
@@ -107,18 +107,21 @@ public sealed class MoveToolTests
         _document.Root.Entities.Add(top);
         _host.SelectedPath = [reference];
 
-        _tool.Click(Ground(0, 0));
-        // Within the angle of the X axis, but on the face, off the axis.
+        _tool.Click(Ground(0, 0)); // taken by its top corner, at (0, 0, 10)
+        // Along the X axis, parallel to the face, which it does not cross: the axis still snaps.
         _tool.Hover(On(top, new Point3d(1000, 60, 500)));
+        Assert.Equal(InferenceKind.AxisX, _host.Preview.Inference!.Kind);
+        // Away from every axis, on the face.
+        _tool.Hover(On(top, new Point3d(1000, 600, 500)));
         Assert.Equal(InferenceKind.OnFace, _host.Preview.Inference!.Kind);
-        Assert.Equal(new Point3d(1000, 60, 500), _host.Preview.Inference.Point);
+        Assert.Equal(new Point3d(1000, 600, 500), _host.Preview.Inference.Point);
 
-        // Near where the Z axis from the start crosses the face: on both.
-        _tool.Hover(On(top, new Point3d(2, 3, 500)));
+        // Within the angle of the Z axis, on the face: where the axis crosses it.
+        _tool.Hover(On(top, new Point3d(30, 20, 500)));
         Assert.Equal(InferenceKind.AxisZ, _host.Preview.Inference!.Kind);
-        _tool.Click(On(top, new Point3d(2, 3, 500)));
+        _tool.Click(On(top, new Point3d(30, 20, 500)));
 
-        Assert.Equal(new Point3d(0, 0, 490), reference.Transform.Apply(Point3d.Origin)); // taken by its top corner
+        Assert.Equal(new Point3d(0, 0, 490), reference.Transform.Apply(Point3d.Origin));
     }
 
     [Fact]

@@ -223,10 +223,11 @@ public sealed class InferenceEngine
         if (AnyDirection && from is { } movedFrom && pick.Ray is { } onRay && found.Kind == InferenceKind.OnFace &&
             PlaneOf(found, pick) is { } facePlane)
         {
-            // Moving onto a face, the point stays on it: along an axis only where the axis crosses the face.
-            return AxisOnPlane(onRay, movedFrom, axes, facePlane) is { } crossing
-                ? crossing with { Plane = found.Plane }
-                : found;
+            // Moving along an axis onto a face, as up to a wall: where the axis crosses the face, on both at once.
+            if (AxisOnPlane(onRay, movedFrom, axes, facePlane, found.Point) is { } crossing)
+            {
+                return crossing with { Plane = found.Plane };
+            }
         }
         if (from is { } drawnFrom && pick.Ray is { } pointer && found.Kind != InferenceKind.OnEdge)
         {
@@ -393,8 +394,9 @@ public sealed class InferenceEngine
         ? new Plane(pick.Normal, pick.Normal.Dot(onFace.Point - Point3d.Origin))
         : null);
 
-    // The point where an axis from a point crosses a plane, near the pointer: on the axis and on the plane at once.
-    private Inference? AxisOnPlane(PointerRay ray, Point3d from, Vector3d[] axes, Plane plane)
+    // The point where an axis from a point crosses a plane, near the pointer, or near the point hit within the angle that
+    // snaps to the axes: on the axis and on the plane at once.
+    private Inference? AxisOnPlane(PointerRay ray, Point3d from, Vector3d[] axes, Plane plane, Point3d hit)
     {
         var directions = new List<(InferenceKind Kind, Vector3d Axis, bool OfObject)>
         {
@@ -415,7 +417,7 @@ public sealed class InferenceEngine
             }
         }
         Inference? best = null;
-        double bestUnits = SnapDistance;
+        double bestUnits = double.MaxValue;
         foreach ((InferenceKind kind, Vector3d axis, bool ofObject) in directions)
         {
             Vector3d unit = axis.Normalized();
@@ -432,7 +434,9 @@ public sealed class InferenceEngine
                 continue;
             }
             double units = crossing.DistanceTo(ray.At(depth)) / ray.UnitSizeAt(crossing);
-            if (units < bestUnits)
+            bool aligned = AxisAngle > 0 &&
+                crossing.DistanceTo(hit) < Math.Tan(AxisAngle * Math.PI / 180) * crossing.DistanceTo(from);
+            if ((units < SnapDistance || aligned) && units < bestUnits)
             {
                 best = new Inference(kind, crossing, null, unit) { OfObject = ofObject };
                 bestUnits = units;
