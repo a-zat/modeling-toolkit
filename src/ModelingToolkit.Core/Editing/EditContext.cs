@@ -36,9 +36,6 @@ public sealed class EditContext : IDisposable
     /// <summary>The block whose entities are edited, where the paths of entities start.</summary>
     public Block Block { get; }
 
-    /// <summary>Whether the block is no longer one of the document; see <see cref="Removed"/>.</summary>
-    public bool IsRemoved => Block.Document != _document;
-
     /// <summary>Raised after a change of the document takes the block away, such as the undo of the import that added it.</summary>
     public event EventHandler? Removed;
 

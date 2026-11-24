@@ -9,19 +9,19 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using ModelingToolkit.Core.Geometry;
+using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Viewport.Interop;
-using ModelingToolkit.Core.Kernel;
+using Block = ModelingToolkit.Core.Model.Block;
 using BlockReference = ModelingToolkit.Core.Model.BlockReference;
 using BoundingBox = ModelingToolkit.Core.Geometry.BoundingBox;
 using BrepEntity = ModelingToolkit.Core.Model.BrepEntity;
-using Transform = ModelingToolkit.Core.Geometry.Transform;
-using Block = ModelingToolkit.Core.Model.Block;
 using Document = ModelingToolkit.Core.Model.Document;
 using DocumentChange = ModelingToolkit.Core.Model.DocumentChange;
 using ElementReference = ModelingToolkit.Core.Model.ElementReference;
 using Entity = ModelingToolkit.Core.Model.Entity;
 using SelectTool = ModelingToolkit.Core.Editing.Tools.SelectTool;
+using Transform = ModelingToolkit.Core.Geometry.Transform;
 
 namespace ModelingToolkit.Gui.Viewport;
 

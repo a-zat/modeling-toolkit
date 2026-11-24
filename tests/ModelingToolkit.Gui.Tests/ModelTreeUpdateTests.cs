@@ -1,6 +1,6 @@
 using ModelingToolkit.Core.Geometry;
-using ModelingToolkit.Core.Model;
 using ModelingToolkit.Core.IO;
+using ModelingToolkit.Core.Model;
 using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Kernel.Occt.IO;
 

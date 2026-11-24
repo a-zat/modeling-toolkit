@@ -122,7 +122,7 @@ public partial class ModelTreeView : UserControl
         {
             return;
         }
-        if ((e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true) is { DataContext: ModelNodeViewModel node } item)
+        if ((e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true) is { DataContext: ModelNodeViewModel node })
         {
             if (node.IsComponent && Model?.OpenCommand is { } open && open.CanExecute(node))
             {
@@ -130,7 +130,7 @@ public partial class ModelTreeView : UserControl
             }
             else
             {
-                StartRename(node, item);
+                StartRename(node);
             }
             e.Handled = true;
         }
@@ -160,9 +160,9 @@ public partial class ModelTreeView : UserControl
             return;
         }
         if (e.Key == Key.F2 && model.SelectedNode is { } selected &&
-            Tree.TreeContainerFromItem(selected) is TreeViewItem item)
+            Tree.TreeContainerFromItem(selected) is TreeViewItem)
         {
-            StartRename(selected, item);
+            StartRename(selected);
             e.Handled = true;
         }
     }
@@ -176,7 +176,7 @@ public partial class ModelTreeView : UserControl
         }
     }
 
-    private void StartRename(ModelNodeViewModel node, TreeViewItem item)
+    private void StartRename(ModelNodeViewModel node)
     {
         if (Model is { } model && model.StartRenameCommand.CanExecute(node))
         {

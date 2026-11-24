@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Data;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using ModelingToolkit.Gui.ViewModels;

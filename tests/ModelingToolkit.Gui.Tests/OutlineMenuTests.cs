@@ -6,9 +6,9 @@ using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
-using ModelingToolkit.IO.Native;
 using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Views;
+using ModelingToolkit.IO.Native;
 
 namespace ModelingToolkit.Gui.Tests;
 

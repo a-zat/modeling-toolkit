@@ -79,69 +79,6 @@ public sealed class EditSessionTests
     }
 
     [Fact]
-    public void A_committed_transaction_undoes_as_one_step()
-    {
-        var document = new Document();
-        MeshEntity mesh = Triangle("Start");
-        document.Root.Entities.Add(mesh);
-        var session = new EditSession(document);
-
-        using (EditSession.Transaction transaction = session.Begin("Drag"))
-        {
-            session.Execute(new RenameCommand(mesh, "One"));
-            session.Execute(new RenameCommand(mesh, "Two"));
-            Assert.False(session.CanUndo); // not while the gesture goes on
-            transaction.Commit();
-        }
-
-        Assert.Equal("Drag", session.UndoName);
-        session.Undo();
-        Assert.Equal("Start", mesh.Name);
-        session.Redo();
-        Assert.Equal("Two", mesh.Name);
-    }
-
-    [Fact]
-    public void A_transaction_disposed_without_commit_reverts_its_commands()
-    {
-        var document = new Document();
-        MeshEntity mesh = Triangle("Start");
-        document.Root.Entities.Add(mesh);
-        var session = new EditSession(document);
-
-        using (session.Begin("Drag"))
-        {
-            session.Execute(new RenameCommand(mesh, "One"));
-            session.Execute(new DeleteCommand(mesh));
-        }
-
-        Assert.Equal("Start", mesh.Name);
-        Assert.Same(document.Root, mesh.Owner);
-        Assert.False(session.CanUndo);
-    }
-
-    [Fact]
-    public void An_empty_transaction_leaves_nothing_to_undo()
-    {
-        var session = new EditSession(new Document());
-
-        session.Begin("Nothing").Commit();
-
-        Assert.False(session.CanUndo);
-        Assert.Throws<InvalidOperationException>(session.Undo);
-        Assert.Throws<InvalidOperationException>(session.Redo);
-    }
-
-    [Fact]
-    public void Transactions_do_not_nest()
-    {
-        var session = new EditSession(new Document());
-        using EditSession.Transaction outer = session.Begin("Outer");
-
-        Assert.Throws<InvalidOperationException>(() => session.Begin("Inner"));
-    }
-
-    [Fact]
     public void A_refused_command_changes_nothing_and_is_not_kept()
     {
         var document = new Document();

@@ -1,7 +1,5 @@
-using ModelingToolkit.Core.Editing;
 using ModelingToolkit.Core.Editing.Tools;
 using ModelingToolkit.Core.Geometry;
-using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Core.Model;
 
 namespace ModelingToolkit.Kernel.Occt.Tests;

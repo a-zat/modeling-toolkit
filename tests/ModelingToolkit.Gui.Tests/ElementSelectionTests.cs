@@ -1,6 +1,5 @@
 using Avalonia.Input;
 using ModelingToolkit.Core.IO;
-using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Core.Model;
 using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Viewport;

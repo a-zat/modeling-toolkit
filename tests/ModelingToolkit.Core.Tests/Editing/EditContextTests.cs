@@ -30,7 +30,6 @@ public sealed class EditContextTests
         using var context = new EditContext(_document);
 
         Assert.Same(_document.Root, context.Block);
-        Assert.False(context.IsRemoved);
     }
 
     [Fact]
@@ -61,12 +60,10 @@ public sealed class EditContextTests
         _document.Root.Entities.Remove(_carReference);
         _document.Blocks.Remove(_wheel); // another block
         Assert.Equal(0, removed);
-        Assert.False(context.IsRemoved);
 
         _document.Blocks.Remove(_car);
 
         Assert.Equal(1, removed);
-        Assert.True(context.IsRemoved);
     }
 
     [Fact]

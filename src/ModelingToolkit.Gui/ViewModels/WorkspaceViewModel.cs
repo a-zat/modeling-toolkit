@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using ModelingToolkit.Core.Editing;
 using ModelingToolkit.Core.Editing.Tools;
 using ModelingToolkit.Core.Geometry;
-using ModelingToolkit.Core.IO;
 using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Core.Meshes;
 using ModelingToolkit.Core.Model;
