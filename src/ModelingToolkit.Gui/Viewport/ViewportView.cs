@@ -123,6 +123,9 @@ public sealed class ViewportView : Border, IViewCamera
     private (Point At, ViewportPick Input)? _bodyPress; // a press on the grabbable selection, not dragged yet
 
     /// <summary>The block references placed otherwise than by their transformation, as by animations.</summary>
+    public static readonly StyledProperty<IReadOnlyDictionary<string, string>?> RootVariantsProperty =
+        AvaloniaProperty.Register<ViewportView, IReadOnlyDictionary<string, string>?>(nameof(RootVariants));
+
     public static readonly StyledProperty<IReadOnlyDictionary<BlockReference, Transform>?> PoseProperty =
         AvaloniaProperty.Register<ViewportView, IReadOnlyDictionary<BlockReference, Transform>?>(nameof(Pose));
 
@@ -387,6 +390,13 @@ public sealed class ViewportView : Border, IViewCamera
         set => SetValue(IsWalkingProperty, value);
     }
 
+    /// <summary>The options shown of the sets of variants of the block at the root, by their names; null for the first ones.</summary>
+    public IReadOnlyDictionary<string, string>? RootVariants
+    {
+        get => GetValue(RootVariantsProperty);
+        set => SetValue(RootVariantsProperty, value);
+    }
+
     public IReadOnlyDictionary<BlockReference, Transform>? Pose
     {
         get => GetValue(PoseProperty);
@@ -586,7 +596,7 @@ public sealed class ViewportView : Border, IViewCamera
         {
             SetWalking(IsWalking);
         }
-        else if (change.Property == PoseProperty && _shownScene is not null)
+        else if ((change.Property == PoseProperty || change.Property == RootVariantsProperty) && _shownScene is not null)
         {
             UpdateScene();
         }
@@ -1421,6 +1431,7 @@ public sealed class ViewportView : Border, IViewCamera
         }
 
         scene.SetPose(Pose ?? new Dictionary<BlockReference, Transform>());
+        scene.SetRootVariants(RootVariants ?? new Dictionary<string, string>());
         Send(viewer =>
         {
             scene.Update();

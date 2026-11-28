@@ -373,10 +373,59 @@ public sealed class TabsTests : IDisposable
         new([reference, _box], Face(reference), default, default, KeyModifiers.None, clicks);
 
     // Two placements of a part, Left and Right, in the model; Left in a room placed in the model, when asked.
+    [Fact]
+    public async Task TheTabOfABlockEditsItsVariantsAndAComponentOfTheModelChoosesOne()
+    {
+        await OpenParts();
+        Document document = _viewModel.Document!;
+        Material oak = document.Materials.Single(material => material.Name == "Oak");
+        Material walnut = document.Materials.Single(material => material.Name == "Walnut");
+        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
+        WorkspaceViewModel tab = _viewModel.ActiveWorkspace;
+        tab.ModelTree.SelectedNode = tab.ModelTree.Model;
+        VariantsViewModel variants = tab.Properties.Variants;
+        Assert.True(variants.IsEditing);
+
+        variants.AddSetCommand.Execute(null);
+        VariantSetRow set = Assert.Single(variants.Sets);
+        Assert.Equal(["As it is"], set.Options.Select(option => option.Name));
+        set.AddOptionCommand.Execute(null);
+        set = Assert.Single(variants.Sets);
+        set.Name = "Finish";
+        VariantOptionRow dark = variants.Sets[0].Options[1];
+        Assert.True(dark.IsPreviewed); // a new option is shown in the view
+        dark.Name = "Dark";
+        dark = variants.Sets[0].Options[1];
+        MenuChoice replace = Assert.Single(dark.ToReplace); // the oak of the box
+        replace.Choose!.Execute(null);
+        ReplacementRow row = Assert.Single(variants.Sets[0].Options[1].Replacements);
+        Assert.Same(oak, row.Replaced);
+        row.Choices.Single(choice => choice.Value == walnut).Choose!.Execute(null);
+        Assert.Equal("Dark", variants.Preview["Finish"]);
+        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
+
+        VariantSet saved = Assert.Single(_left.Block.VariantSets);
+        Assert.Equal("Finish", saved.Name);
+        Assert.Same(walnut, saved.Options[1].Materials[oak]);
+        _viewModel.ActiveWorkspace = Model;
+        Model.ModelTree.SelectCommand.Execute(new Entity[] { _right });
+        VariantChoiceRow choice = Assert.Single(Model.Properties.Variants.Choices);
+        Assert.Equal(("Finish", "As it is"), (choice.Set, choice.Chosen));
+        choice.Options.Single(option => option.Label == "Dark").Choose!.Execute(null);
+        Assert.Equal("Dark", _right.Variants["Finish"]);
+        Assert.Empty(_left.Variants);
+        Assert.Equal("Dark", Assert.Single(Model.Properties.Variants.Choices).Chosen);
+    }
+
     private async Task OpenParts(bool inRoom = false)
     {
-        var part = new Block("Part") { Entities = { new BrepEntity(_kernel, _kernel.MakeBox(10, 10, 10)) } };
+        var oak = new Material("Oak");
+        var part = new Block("Part")
+        {
+            Entities = { new BrepEntity(_kernel, _kernel.MakeBox(10, 10, 10), new Dictionary<int, Material> { [0] = oak }) },
+        };
         var document = new Document();
+        document.Materials.AddRange([oak, new Material("Walnut")]);
         document.Blocks.Add(part);
         var left = new BlockReference(part, Transform.Identity) { Name = "Left" };
         if (inRoom)

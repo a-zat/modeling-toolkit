@@ -219,6 +219,30 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
+    /// Shows options of the sets of variants of the block at the root, as a reference to it that chose them would,
+    /// from the next <see cref="Update"/>; empty shows the first option of each.
+    /// </summary>
+    public void SetRootVariants(IReadOnlyDictionary<string, string> choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        _rootChoices = choices.Count == 0 && _root.VariantSets.Count == 0
+            ? null
+            : new BlockReference(_root, Transform.Identity) { Variants = choices };
+    }
+
+    // A reference to the root, not in the document, that holds the options shown of its sets of variants.
+    private BlockReference? _rootChoices;
+
+    // The material shown in place of one of the entity a path ends with, by the options chosen along it and at the root.
+    private Material? Shown(Material? material, IReadOnlyList<Entity> path)
+    {
+        material = BlockReference.Shown(material, path);
+        return _root.VariantSets.Count > 0
+            ? (_rootChoices ?? new BlockReference(_root, Transform.Identity)).Replace(material)
+            : material;
+    }
+
+    /// <summary>
     /// Places block references, such as the parts moved by animations, with other transformations than their own,
     /// from the next <see cref="Update"/>: the document is left as it is.
     /// </summary>
@@ -451,7 +475,7 @@ internal sealed class ViewportScene
             switch (entity)
             {
                 case MeshEntity mesh when mesh.Triangles.Length > 0:
-                    instances.Add(new(IndexOf(mesh, null, null), IndexOf(BlockReference.Shown(mesh.Material, path)), placement,
+                    instances.Add(new(IndexOf(mesh, null, null), IndexOf(Shown(mesh.Material, path)), placement,
                         [.. path]));
                     break;
                 case BrepEntity brep:
@@ -677,7 +701,7 @@ internal sealed class ViewportScene
         int[] materials = new int[shown.Tessellation.FaceCount];
         for (int face = 0; face < materials.Length; face++)
         {
-            materials[face] = BlockReference.Shown(brep.MaterialOf(face), path) is { } material ? IndexOf(material) : -1;
+            materials[face] = Shown(brep.MaterialOf(face), path) is { } material ? IndexOf(material) : -1;
         }
         return materials;
     }

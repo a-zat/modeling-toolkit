@@ -24,6 +24,7 @@
                              HighlightsHover="{Binding Shell.HighlightsHover}"
                              Eye="{Binding ViewEye, Mode=OneWayToSource}"
                              Pose="{Binding Pose}"
+                             RootVariants="{Binding Properties.Variants.Preview}"
                              MovingReference="{Binding MovingReference}"
                              GrabbablePath="{Binding GrabbablePath}"
                              Handles="{Binding Handles}"

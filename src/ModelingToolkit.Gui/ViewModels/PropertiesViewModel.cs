@@ -24,6 +24,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
 {
     public PropertiesViewModel()
     {
+        Variants.Refused = message => Refused?.Invoke(message);
         Picker.Chosen = Paint;
         Title = string.Empty;
         Kind = string.Empty;
@@ -344,6 +345,29 @@ public sealed partial class PropertiesViewModel : ObservableObject
     /// <summary>The choice of a material for the surfaces selected.</summary>
     public MaterialPickerViewModel Picker { get; } = new();
 
+    /// <summary>The variants of a component, or of the block of a tab.</summary>
+    public VariantsViewModel Variants { get; } = new();
+
+    private void ShowVariants(ModelNodeViewModel? node)
+    {
+        if (Edit is not { } edit)
+        {
+            Variants.Clear();
+        }
+        else if (node is { IsRoot: true, Document: { } document, Block: { } block } && IsOfBlock)
+        {
+            Variants.ShowSets(document, block, edit);
+        }
+        else if (node?.Entity is BlockReference { Block.VariantSets.Count: > 0 } reference)
+        {
+            Variants.ShowChoices(reference, [.. (SelectedEntities?.Invoke() ?? []).OfType<BlockReference>()], edit);
+        }
+        else
+        {
+            Variants.Clear();
+        }
+    }
+
     /// <summary>The material of the surfaces selected; null when they have none, or different ones.</summary>
     public Material? Material { get; private set; }
 
@@ -433,6 +457,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
         OnPropertyChanged(nameof(BlockName));
         ShowAnchors(node);
         ShowLayer(node);
+        ShowVariants(node);
         ShowMaterials(node?.Entity switch
         {
             MeshEntity mesh => [new Surfaces(mesh, null, [])],
