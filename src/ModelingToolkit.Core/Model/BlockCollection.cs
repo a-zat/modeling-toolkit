@@ -14,6 +14,21 @@ public sealed class BlockCollection : Collection<Block>
         _owner = owner;
     }
 
+    /// <summary>
+    /// A name for a block that none of these has, nor any of those taken: the name itself, or "Room 2", "Room 3"...
+    /// </summary>
+    public string UniqueName(string name, IReadOnlySet<string>? taken = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        HashSet<string> names = [.. this.Select(block => block.Name)];
+        string unique = name;
+        for (int n = 2; names.Contains(unique) || taken?.Contains(unique) == true; n++)
+        {
+            unique = $"{name} {n}";
+        }
+        return unique;
+    }
+
     public void AddRange(IEnumerable<Block> blocks)
     {
         ArgumentNullException.ThrowIfNull(blocks);

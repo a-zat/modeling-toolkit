@@ -36,7 +36,8 @@ internal sealed unsafe class SceneConverter(SceneHandle scene)
             }
             else
             {
-                blocks[index] = new Block(NativeMethods.ToManagedString(blockInfos[index].Name));
+                // A name of its own: different shapes may take the same name from the nodes that place them.
+                blocks[index] = new Block(document.Blocks.UniqueName(NativeMethods.ToManagedString(blockInfos[index].Name)));
                 document.Blocks.Add(blocks[index]);
             }
         }

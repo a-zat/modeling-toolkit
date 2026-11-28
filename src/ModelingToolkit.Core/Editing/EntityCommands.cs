@@ -229,13 +229,7 @@ public sealed class NewBlockCommand : IEditCommand
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         _document = document;
         _into = into;
-        // A name of its own among the blocks: "Room", "Room 2"...
-        string unique = name;
-        for (int n = 2; document.Blocks.Any(block => block.Name == unique); n++)
-        {
-            unique = $"{name} {n}";
-        }
-        Reference = new BlockReference(new Block(unique), Geometry.Transform.Identity);
+        Reference = new BlockReference(new Block(document.Blocks.UniqueName(name)), Geometry.Transform.Identity);
     }
 
     /// <summary>The reference that places the new block.</summary>

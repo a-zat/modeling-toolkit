@@ -195,7 +195,7 @@ public sealed class BlockDraft : IDisposable
 
         foreach ((Block block, Block copy, List<(Entity Copy, Entity? Kept)> entities) in plan)
         {
-            if (block.Name != copy.Name)
+            if (block.Name != copy.Name && block.Document is not null)
             {
                 commands.Add(new RenameBlockCommand(block, copy.Name, Document));
             }
@@ -271,6 +271,7 @@ public sealed class BlockDraft : IDisposable
         {
             _originals[copy] = block;
             _syncedSets[copy] = (copy.VariantSets, block.VariantSets);
+            copy.Name = block.Name; // that of a block made, when another of the document had the name of the copy
         }
         foreach ((Layer copy, Layer layer) in newLayers)
         {
@@ -293,6 +294,7 @@ public sealed class BlockDraft : IDisposable
         var plan = new List<(Block, Block, List<(Entity, Entity?)>)>();
         var seen = new HashSet<Block>(ReferenceEqualityComparer.Instance);
         var pending = new Queue<Block>([Copy.Root]);
+        var named = new HashSet<string>(); // the names of the blocks made, which the document does not have yet
         while (pending.Count > 0)
         {
             Block copy = pending.Dequeue();
@@ -300,10 +302,11 @@ public sealed class BlockDraft : IDisposable
             {
                 continue;
             }
-            // A block taken away from the document, as by an undo, is made again.
+            // A block taken away from the document, as by an undo, is made again, with a name no other block has.
             Block original = _originals.TryGetValue(copy, out Block? known) && known.Document == Document
                 ? known
-                : new Block(copy.Name);
+                : new Block(Document.Blocks.UniqueName(copy.Name, named));
+            named.Add(original.Name);
             var entities = new List<(Entity, Entity?)>();
             foreach (Entity entity in copy.Entities)
             {

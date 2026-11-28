@@ -33,6 +33,18 @@ public sealed class GltfReaderTests : IDisposable
     }
 
     [Fact]
+    public void Blocks_read_have_names_of_their_own_where_the_nodes_that_place_different_shapes_share_one()
+    {
+        // The truck is a node that holds a node of the same name, each a block.
+        Document document = Read(Asset("CesiumMilkTruck.glb"));
+
+        string[] names = [.. document.Blocks.Select(block => block.Name)];
+        Assert.Equal(names.Length, names.Distinct().Count());
+        Assert.Contains("Cesium_Milk_Truck", names);
+        Assert.Contains("Cesium_Milk_Truck 2", names);
+    }
+
+    [Fact]
     public void Box_is_read_in_millimetres_with_its_material()
     {
         Document document = Read(Asset("Box.glb"));

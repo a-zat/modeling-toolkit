@@ -7,6 +7,27 @@ namespace ModelingToolkit.Core.Tests.Editing;
 public sealed class ImportCommandTests
 {
     [Fact]
+    public void A_model_imported_twice_gives_its_blocks_names_of_their_own()
+    {
+        var document = new Document();
+        var session = new EditSession(document);
+        Document Model()
+        {
+            var imported = new Document();
+            var leg = new Block("Leg");
+            leg.Entities.Add(new BrepEntity(new NoKernel(), new NoShape()));
+            imported.Blocks.Add(leg);
+            imported.Root.Entities.Add(new BlockReference(leg, Transform.Identity));
+            return imported;
+        }
+
+        session.Execute(new ImportCommand(document, document.Root, Model(), "Chair"));
+        session.Execute(new ImportCommand(document, document.Root, Model(), "Chair"));
+
+        Assert.Equal(["Leg", "Chair", "Leg 2", "Chair 2"], document.Blocks.Select(block => block.Name));
+    }
+
+    [Fact]
     public void A_model_imported_becomes_a_block_placed_at_the_origin_with_its_blocks_materials_and_animations_until_undone()
     {
         var document = new Document();

@@ -185,6 +185,25 @@ public sealed class BlockDraftTests : IDisposable
     }
 
     [Fact]
+    public void A_block_made_in_the_copy_takes_a_name_of_its_own_in_the_document_and_the_copy_follows_it()
+    {
+        _document.Blocks.Add(new Block("Lamp")); // which the wardrobe does not place, so its copy does not have it
+        var made = new NewBlockCommand(_draft.Copy, CopyOfWardrobe, "Lamp");
+        _draft.Session.Execute(made);
+        Assert.Equal("Lamp", made.Reference.Block.Name);
+
+        _draft.Save(_session);
+
+        Block lamp = ((BlockReference)_wardrobe.Entities[^1]).Block;
+        Assert.Equal("Lamp 2", lamp.Name);
+        Assert.Equal("Lamp 2", made.Reference.Block.Name);
+        _draft.Session.Execute(new AddEntityCommand("Add", made.Reference.Block, Mesh()));
+        _draft.Save(_session); // saved again, the block keeps its name
+        Assert.Equal(["Door", "Wardrobe", "Lamp", "Lamp 2"], _document.Blocks.Select(block => block.Name));
+        Assert.Single(lamp.Entities);
+    }
+
+    [Fact]
     public void The_animations_brought_into_the_copy_move_what_is_saved_of_it()
     {
         var lid = new BlockReference(CopyOfDoor.Block, Transform.Identity) { Name = "Lid" };

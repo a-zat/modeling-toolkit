@@ -42,7 +42,7 @@ public sealed class ImportCommand : IEditCommand
 
         // The entities and blocks leave the model read, which no longer owns them.
         // The variants of the model read are those of its block.
-        var block = new Block(UniqueName(document, name)) { VariantSets = imported.Root.VariantSets };
+        var block = new Block(name) { VariantSets = imported.Root.VariantSets };
         while (imported.Root.Entities.Count > 0)
         {
             Entity entity = imported.Root.Entities[0];
@@ -55,6 +55,13 @@ public sealed class ImportCommand : IEditCommand
             imported.Blocks.RemoveAt(imported.Blocks.Count - 1);
         }
         _blocks.Add(block);
+        // Each block takes a name that no other in the document has, as one made there would, the model first.
+        var taken = new HashSet<string>();
+        foreach (Block each in _blocks.Prepend(block).Distinct())
+        {
+            each.Name = document.Blocks.UniqueName(each.Name, taken);
+            taken.Add(each.Name);
+        }
         _materials = [.. imported.Materials.Where(material => !document.Materials.Contains(material))];
         _textures = [.. imported.Textures.Where(texture => !document.Textures.Contains(texture))];
         _animations = [.. imported.Animations];
@@ -94,16 +101,5 @@ public sealed class ImportCommand : IEditCommand
         {
             _document.Textures.Remove(texture);
         }
-    }
-
-    // "Chair", or "Chair 2" when the document has a block named "Chair" already.
-    private static string UniqueName(Document document, string name)
-    {
-        string unique = name;
-        for (int number = 2; document.Blocks.Any(block => block.Name == unique); number++)
-        {
-            unique = $"{name} {number}";
-        }
-        return unique;
     }
 }
