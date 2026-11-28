@@ -5,11 +5,16 @@ using ModelingToolkit.Core.Model;
 namespace ModelingToolkit.Core.Editing.Tools;
 
 /// <summary>
-/// Selects what is clicked in the block being edited: a component, whose block a double click opens; a face, edge or
-/// vertex of a shape; a mesh. Shift adds what is clicked to the selection, or takes it out. A click on nothing, or
-/// Escape, clears the selection. The handles of the box of the entity
-/// selected move it, by its corners anywhere and by the middles of its edges along the axes, snapping as the move tool
-/// does, or turn it, by the middles of its faces around their normal.
+/// Selects what is clicked in the block being edited: a component, whose block a double click opens in a tab; a face,
+/// edge or vertex of a shape; a mesh. Shift, or Command (Control elsewhere), adds what is clicked to the selection, or
+/// takes it out. A click on nothing, or Escape, clears the selection.
+/// <para>
+/// An entity selected alone shows the handles of the face of its box under the pointer, the box turned with it: a
+/// corner moves it anywhere, snapping as the move tool does; the middle of an edge, or the square at the middle of a
+/// face, along one axis; the arrows at the middle of a face turn it around the normal of the face. A drag on the entity
+/// itself moves it from the point pressed to where it is let go. Several selected are framed by one box, without
+/// handles. <see cref="Place"/> makes the selection follow the pointer until a click, as a model imported or pasted.
+/// </para>
 /// </summary>
 public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
 {
