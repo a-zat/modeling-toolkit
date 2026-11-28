@@ -1036,6 +1036,17 @@ void mtk::Viewer::update_size() {
     const NCollection_Vec2<int> size = native_view_->pixel_size();
     if (window_->SetSize(size.x(), size.y()) || rescaled) {
         view_->MustBeResized();
+        // An animation of the camera, as to a standard view, copies its cameras into the view at each frame: they take
+        // the new proportions too, or the view, the ViewCube with it, would stay stretched to the old ones.
+        if (!myViewAnimation.IsNull() && !myViewAnimation->IsStopped()) {
+            const double aspect = view_->Camera()->Aspect();
+            for (const occ::handle<Graphic3d_Camera>& camera :
+                 {myViewAnimation->CameraStart(), myViewAnimation->CameraEnd()}) {
+                if (!camera.IsNull()) {
+                    camera->SetAspect(aspect);
+                }
+            }
+        }
     }
 }
 
