@@ -31,7 +31,13 @@ internal sealed record MaterialEntry(
     int? BaseColorTexture,
     float? TextureSize = null);
 
-internal sealed record BlockEntry(string Name, List<EntityEntry> Entities);
+/// <param name="Variants">The sets of variants of the block; absent for none.</param>
+internal sealed record BlockEntry(string Name, List<EntityEntry> Entities, List<VariantSetEntry>? Variants = null);
+
+internal sealed record VariantSetEntry(string Name, List<VariantOptionEntry> Options);
+
+/// <param name="Materials">The materials replaced, each as the index of the material and that of its replacement.</param>
+internal sealed record VariantOptionEntry(string Name, List<int[]> Materials);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(MeshEntry), "mesh")]
@@ -78,7 +84,11 @@ internal sealed record AnchorEntry(string? Name, double[] Placement, string Kind
 /// <param name="Offset">The 12 values of the offset from the anchor, by rows.</param>
 internal sealed record AttachmentEntry(int? Block, int Follower, int[] Chain, int Anchor, double[] Offset);
 
-internal sealed record BlockReferenceEntry(string? Name, int Block, double[] Transform) : EntityEntry(Name);
+internal sealed record BlockReferenceEntry(string? Name, int Block, double[] Transform) : EntityEntry(Name)
+{
+    /// <summary>The option chosen of each set of variants of the block, by their names; absent for none.</summary>
+    public Dictionary<string, string>? Variants { get; init; }
+}
 
 internal sealed record AnimationEntry(string Name, List<ChannelEntry> Channels);
 

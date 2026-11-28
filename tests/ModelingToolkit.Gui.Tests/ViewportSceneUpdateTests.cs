@@ -1,3 +1,4 @@
+using ModelingToolkit.Core.Editing;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Core.Model;
@@ -225,6 +226,36 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
         Assert.Equal($"Box cannot be shown: {FailingKernel.Reason}", result.Warning);
         Assert.Empty(viewer.Instances);
         Assert.Empty(viewer.Meshes);
+    }
+
+    [Fact]
+    public void EachArmchairShowsTheCoveringItChose()
+    {
+        var fabric = new Material("Fabric");
+        var velvet = new Material("Velvet");
+        MeshEntity seat = Square();
+        seat.Material = fabric;
+        var armchair = new Block("Armchair")
+        {
+            Entities = { seat },
+            VariantSets = [new VariantSet("Covering", [VariantOption.AsItIs("Fabric"),
+                new VariantOption("Velvet", new Dictionary<Material, Material> { [fabric] = velvet })])],
+        };
+        var document = new Document();
+        document.Materials.AddRange([fabric, velvet]);
+        document.Blocks.Add(armchair);
+        var left = new BlockReference(armchair, Transform.Identity);
+        var right = new BlockReference(armchair, Transform.Translation(1000, 0, 0));
+        document.Root.Entities.Add(left);
+        document.Root.Entities.Add(right);
+        (ViewportScene scene, RecordingViewer viewer) = Show(document);
+        Material ShownOn(int instance) => viewer.Materials[viewer.Instances[instance].Material];
+        Assert.Equal([fabric, fabric], [ShownOn(0), ShownOn(1)]);
+
+        new ChooseVariantCommand([right], "Covering", "Velvet").Apply();
+        scene.Update();
+
+        Assert.Equal([fabric, velvet], [ShownOn(0), ShownOn(1)]);
     }
 
     [Fact]

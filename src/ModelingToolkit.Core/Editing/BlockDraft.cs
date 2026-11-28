@@ -195,6 +195,10 @@ public sealed class BlockDraft : IDisposable
             {
                 commands.Add(new RenameBlockCommand(block, copy.Name, Document));
             }
+            if (!ReferenceEquals(block.VariantSets, copy.VariantSets))
+            {
+                commands.Add(new SetVariantSetsCommand("Edit variants", block, copy.VariantSets));
+            }
             var after = new List<Entity>();
             foreach ((Entity entity, Entity? source) in entities)
             {
@@ -346,8 +350,16 @@ public sealed class BlockDraft : IDisposable
         }
         switch (copy, kept)
         {
-            case (BlockReference reference, BlockReference source) when reference.Transform != source.Transform:
-                yield return new SetTransformCommand("Move", source, reference.Transform);
+            case (BlockReference reference, BlockReference source):
+                if (reference.Transform != source.Transform)
+                {
+                    yield return new SetTransformCommand("Move", source, reference.Transform);
+                }
+                foreach ((string set, string option) in reference.Variants.Where(choice =>
+                             source.Variants.GetValueOrDefault(choice.Key) != choice.Value))
+                {
+                    yield return new ChooseVariantCommand([source], set, option);
+                }
                 break;
             case (AnchorEntity anchor, AnchorEntity source) when anchor.Placement != source.Placement:
                 yield return new SetAnchorCommand("Move", source, anchor.Placement);
@@ -382,6 +394,7 @@ public sealed class BlockDraft : IDisposable
         }
         Layer? LayerOf(Layer? layer) => layer is null ? null
             : _layers.FirstOrDefault(pair => ReferenceEquals(pair.Value, layer)).Key;
+        copy.VariantSets = original.VariantSets;
         foreach (Entity entity in original.Entities)
         {
             Entity made = Made(entity, CopyOf, LayerOf);
@@ -395,7 +408,10 @@ public sealed class BlockDraft : IDisposable
     {
         Entity made = entity switch
         {
-            BlockReference reference => new BlockReference(blockOf(reference.Block), reference.Transform),
+            BlockReference reference => new BlockReference(blockOf(reference.Block), reference.Transform)
+            {
+                Variants = reference.Variants,
+            },
             BrepEntity shape => new BrepEntity(shape.Kernel, shape.Shape, shape.FaceMaterials),
             MeshEntity mesh => new MeshEntity(mesh.Vertices, mesh.Triangles, mesh.Normals, mesh.TextureCoordinates)
             {

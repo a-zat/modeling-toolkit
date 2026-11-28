@@ -41,7 +41,8 @@ public sealed class ImportCommand : IEditCommand
         _into = into;
 
         // The entities and blocks leave the model read, which no longer owns them.
-        var block = new Block(UniqueName(document, name));
+        // The variants of the model read are those of its block.
+        var block = new Block(UniqueName(document, name)) { VariantSets = imported.Root.VariantSets };
         while (imported.Root.Entities.Count > 0)
         {
             Entity entity = imported.Root.Entities[0];

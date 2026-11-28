@@ -127,7 +127,7 @@ public sealed class NativeFormatTests : IDisposable
         using Stream stream = archive.GetEntry("manifest.json")!.Open();
         using JsonDocument manifest = JsonDocument.Parse(stream);
         Assert.Equal("modeling-toolkit", manifest.RootElement.GetProperty("format").GetString());
-        Assert.Equal(7, manifest.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal(8, manifest.RootElement.GetProperty("version").GetInt32());
         Assert.Equal("mm", manifest.RootElement.GetProperty("units").GetString());
     }
 
@@ -232,6 +232,45 @@ public sealed class NativeFormatTests : IDisposable
         Assert.Same(copy.Root.Entities[0], Assert.Single(attachment.Chain));
         Assert.Same(copiedAnchor, attachment.Anchor);
         Assert.Equal(Transform.Translation(150, 0, 0), attachment.Offset);
+    }
+
+    [Fact]
+    public void Variants_survive_a_round_trip_with_the_choices_of_the_references()
+    {
+        var document = new Document();
+        var fabric = new Material("Fabric");
+        var velvet = new Material("Velvet");
+        document.Materials.AddRange([fabric, velvet]);
+        var armchair = new Block("Armchair")
+        {
+            Entities = { new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]) { Material = fabric } },
+            VariantSets =
+            [
+                new VariantSet("Covering", [VariantOption.AsItIs("Fabric"),
+                    new VariantOption("Velvet", new Dictionary<Material, Material> { [fabric] = velvet })]),
+            ],
+        };
+        document.Blocks.Add(armchair);
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Identity)
+        {
+            Variants = new Dictionary<string, string> { ["Covering"] = "Velvet" },
+        });
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Translation(1000, 0, 0)));
+        string path = PathOf("variants.mtk");
+
+        _writer.Write(document, path);
+        Document copy = _reader.Read(path, []);
+
+        VariantSet set = Assert.Single(copy.Blocks[0].VariantSets);
+        Assert.Equal("Covering", set.Name);
+        Assert.Equal(["Fabric", "Velvet"], set.Options.Select(option => option.Name));
+        Assert.Empty(set.Options[0].Materials);
+        (Material replaced, Material replacement) = Assert.Single(set.Options[1].Materials);
+        Assert.Equal(("Fabric", "Velvet"), (replaced.Name, replacement.Name));
+        Assert.Same(copy.Materials[0], replaced);
+        var references = copy.Root.Entities.OfType<BlockReference>().ToList();
+        Assert.Equal("Velvet", references[0].Variants["Covering"]);
+        Assert.Empty(references[1].Variants);
     }
 
     [Fact]
@@ -379,7 +418,7 @@ public sealed class NativeFormatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(8)] // newer than this reader
+    [InlineData(9)] // newer than this reader
     [InlineData(0)]
     [InlineData(-1)]
     public void Versions_that_this_reader_does_not_know_are_rejected(int version)

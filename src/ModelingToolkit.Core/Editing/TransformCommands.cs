@@ -58,7 +58,10 @@ public static class TransformCommands
 
     private static Entity Transformed(Entity entity, Transform transform) => entity switch
     {
-        BlockReference reference => new BlockReference(reference.Block, transform * reference.Transform),
+        BlockReference reference => new BlockReference(reference.Block, transform * reference.Transform)
+        {
+            Variants = reference.Variants,
+        },
         BrepEntity brep => new BrepEntity(brep.Kernel, Placed(brep, transform), brep.FaceMaterials),
         MeshEntity mesh => new MeshEntity(
             [.. mesh.Vertices.Select(transform.Apply)],

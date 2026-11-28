@@ -34,6 +34,21 @@ public sealed class Block
 
     public EntityCollection Entities { get; }
 
+    /// <summary>The choices the block offers to the references that place it, each with its options; none by default.</summary>
+    public IReadOnlyList<VariantSet> VariantSets
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (!ReferenceEquals(field, value))
+            {
+                field = value;
+                Raise(new PropertyChanged(this, nameof(VariantSets)));
+            }
+        }
+    } = [];
+
     internal void Raise(DocumentChange change) => Document?.Raise(change);
 
     public BoundingBox GetBoundingBox() => ComputeBoundingBox(new Dictionary<Block, BoundingBox>());

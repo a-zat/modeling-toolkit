@@ -38,7 +38,8 @@ public sealed record BlockRemoved(Block Block) : DocumentChange;
 /// <summary>
 /// A property of an entity, a block or a layer changed: <see cref="Entity.Name"/>, <see cref="Entity.Layer"/>,
 /// <see cref="MeshEntity.Material"/>, <see cref="BrepEntity.FaceMaterials"/>, <see cref="BlockReference.Transform"/>,
-/// <see cref="Block.Name"/>, <see cref="Layer.Name"/> or <see cref="Layer.IsHidden"/>.
+/// <see cref="Block.Name"/>, <see cref="Block.VariantSets"/>, <see cref="BlockReference.Variants"/>,
+/// <see cref="Layer.Name"/> or <see cref="Layer.IsHidden"/>.
 /// </summary>
 /// <param name="Target">The entity, the block or the layer.</param>
 /// <param name="Property">The name of the property, as <c>nameof</c> gives it.</param>

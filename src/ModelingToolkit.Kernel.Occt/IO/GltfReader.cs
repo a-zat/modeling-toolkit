@@ -255,7 +255,8 @@ public sealed class GltfReader : IDocumentReader
     {
         try
         {
-            using JsonDocument file = JsonDocument.Parse(GltfAnimations.Load(path).Json);
+            (byte[] json, byte[]? binary) = GltfAnimations.Load(path);
+            using JsonDocument file = JsonDocument.Parse(json);
             if (!file.RootElement.TryGetProperty("nodes", out JsonElement array) || array.ValueKind != JsonValueKind.Array)
             {
                 return;
@@ -327,6 +328,8 @@ public sealed class GltfReader : IDocumentReader
                     stretched.Transform = FromGltf(matrix);
                 }
             }
+
+            new GltfVariants(file.RootElement, binary, document).Read(nodes, ReferenceOf);
 
             var anchors = new Dictionary<int, AnchorEntity>();
             int lost = 0;

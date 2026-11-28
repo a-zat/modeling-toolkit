@@ -180,6 +180,15 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
 
         private void Fill(Block block, BlockEntry entry, Document document)
         {
+            block.VariantSets = [.. (entry.Variants ?? []).Select(set => new VariantSet(Required(set.Name, "variant set"),
+                [
+                    .. Required(set.Options, "variant options").Select(option => new VariantOption(
+                        Required(option.Name, "variant option"),
+                        Required(option.Materials, "replaced materials").ToDictionary(
+                            pair => pair is { Length: 2 } ? At(document.Materials, pair[0], "material")
+                                : throw new InvalidDataException("A replaced material needs two materials."),
+                            pair => At(document.Materials, pair[1], "material")))),
+                ]))];
             foreach (EntityEntry entityEntry in entry.Entities)
             {
                 Entity entity = entityEntry switch
@@ -322,7 +331,10 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
                 throw new InvalidDataException("A block reference has an invalid transformation.");
             }
             var transform = new Transform(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
-            return new BlockReference(At(blocks, entry.Block, "block"), transform);
+            return new BlockReference(At(blocks, entry.Block, "block"), transform)
+            {
+                Variants = entry.Variants is { } variants ? new Dictionary<string, string>(variants) : new Dictionary<string, string>(),
+            };
         }
 
         private static Animation ToAnimation(AnimationEntry entry, Document document)

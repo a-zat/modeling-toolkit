@@ -451,7 +451,8 @@ internal sealed class ViewportScene
             switch (entity)
             {
                 case MeshEntity mesh when mesh.Triangles.Length > 0:
-                    instances.Add(new(IndexOf(mesh, null, null), IndexOf(mesh.Material), placement, [.. path]));
+                    instances.Add(new(IndexOf(mesh, null, null), IndexOf(BlockReference.Shown(mesh.Material, path)), placement,
+                        [.. path]));
                     break;
                 case BrepEntity brep:
                     if (reached.Add(brep))
@@ -461,7 +462,7 @@ internal sealed class ViewportScene
                     if (_tessellations.GetValueOrDefault(brep) is { Tessellation: { } tessellation } shown)
                     {
                         instances.Add(new(
-                            IndexOf(tessellation.Mesh, tessellation, FaceMaterialsOf(brep, shown)), IndexOf(DefaultMaterial),
+                            IndexOf(tessellation.Mesh, tessellation, FaceMaterialsOf(brep, shown, path)), IndexOf(DefaultMaterial),
                             placement, [.. path]));
                     }
                     break;
@@ -665,7 +666,8 @@ internal sealed class ViewportScene
     // The materials of the faces of a shape shown by a tessellation, as indices into the materials of the scene, -1
     // for the faces that have none; null for a shape without any. Those of a shape that is being tessellated anew are
     // left out: they are of the faces of the new shape.
-    private int[]? FaceMaterialsOf(BrepEntity brep, ShapeMesh shown)
+    // The options of variants chosen along the path replace them.
+    private int[]? FaceMaterialsOf(BrepEntity brep, ShapeMesh shown, IReadOnlyList<Entity> path)
     {
         if (brep.FaceMaterials.Count == 0 || !ReferenceEquals(shown.Shape, brep.Shape) || shown.Tessellation is null)
         {
@@ -675,7 +677,7 @@ internal sealed class ViewportScene
         int[] materials = new int[shown.Tessellation.FaceCount];
         for (int face = 0; face < materials.Length; face++)
         {
-            materials[face] = brep.MaterialOf(face) is { } material ? IndexOf(material) : -1;
+            materials[face] = BlockReference.Shown(brep.MaterialOf(face), path) is { } material ? IndexOf(material) : -1;
         }
         return materials;
     }

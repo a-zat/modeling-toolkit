@@ -178,7 +178,18 @@ public sealed class NativeDocumentWriter : IDocumentWriter
             material.BaseColorTexture is null ? null : Find(_textures, material.BaseColorTexture, "texture"),
             material.BaseColorTexture is null ? null : material.TextureSize);
 
-        private BlockEntry ToEntry(Block block) => new(block.Name, block.Entities.Select(ToEntry).ToList());
+        private BlockEntry ToEntry(Block block) => new(block.Name, block.Entities.Select(ToEntry).ToList(),
+            block.VariantSets.Count == 0 ? null :
+            [
+                .. block.VariantSets.Select(set => new VariantSetEntry(set.Name,
+                [
+                    .. set.Options.Select(option => new VariantOptionEntry(option.Name,
+                    [
+                        .. option.Materials.Select(pair =>
+                            new[] { Find(_materials, pair.Key, "material"), Find(_materials, pair.Value, "material") }),
+                    ])),
+                ])),
+            ]);
 
         private EntityEntry ToEntry(Entity entity) =>
             ToEntryOf(entity) with
@@ -200,7 +211,10 @@ public sealed class NativeDocumentWriter : IDocumentWriter
                         reference.Transform.M00, reference.Transform.M01, reference.Transform.M02, reference.Transform.M03,
                         reference.Transform.M10, reference.Transform.M11, reference.Transform.M12, reference.Transform.M13,
                         reference.Transform.M20, reference.Transform.M21, reference.Transform.M22, reference.Transform.M23,
-                    ]),
+                    ])
+                {
+                    Variants = reference.Variants.Count == 0 ? null : new Dictionary<string, string>(reference.Variants),
+                },
                 GuideEntity guide => new GuideEntry(guide.Name, [guide.Point.X, guide.Point.Y, guide.Point.Z],
                     [guide.Direction.X, guide.Direction.Y, guide.Direction.Z]),
                 AnchorEntity anchor => new AnchorEntry(anchor.Name, Values(anchor.Placement),

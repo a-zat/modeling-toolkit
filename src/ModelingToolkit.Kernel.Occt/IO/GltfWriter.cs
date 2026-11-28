@@ -13,7 +13,9 @@ namespace ModelingToolkit.Kernel.Occt.IO;
 /// Writes documents as binary glTF (<c>.glb</c>), in metres and Y up: the model space as the scene, named after it,
 /// each block reference as a node holding the entities of its block, meshes shared by the references to a block,
 /// materials with their textures, the animations, and the hidden entities and the layers, in the extras of the nodes and
-/// of the scene.
+/// of the scene. The variants of blocks are in the extras of the nodes of their references, with the options chosen, and,
+/// for other programs, as KHR_materials_variants: each option of a set a variant of the file, "set: option"; the meshes
+/// show the materials of their blocks as they are.
 /// </summary>
 /// <remarks>
 /// What glTF cannot hold is reported as warnings: B-rep shapes are written as their tessellation, and guides are left
@@ -163,6 +165,15 @@ public sealed class GltfWriter : IDocumentWriter
                         : new JsonObject { ["name"] = layer.Name }))]),
                 };
             }
+            if (document.Root.VariantSets.Count > 0)
+            {
+                if (scene["extras"] is not JsonObject sceneExtras)
+                {
+                    scene["extras"] = sceneExtras = [];
+                }
+                sceneExtras["variantSets"] = VariantSets(document.Root);
+            }
+            JsonObject? variants = MaterialVariants();
             var json = new JsonObject
             {
                 ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "Modeling Toolkit" },
@@ -180,6 +191,11 @@ public sealed class GltfWriter : IDocumentWriter
             if (_binary.Length > 0)
             {
                 json["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = _binary.Length });
+            }
+            if (variants is not null)
+            {
+                json["extensions"] = new JsonObject { ["KHR_materials_variants"] = variants };
+                _extensionsUsed.Add("KHR_materials_variants");
             }
             if (_extensionsUsed.Count > 0)
             {
@@ -340,7 +356,7 @@ public sealed class GltfWriter : IDocumentWriter
             // the mesh: a node of its block, holding a node of the mesh, would be read back as one more level each time.
             // A component of a mesh alone placed once keeps its node: the mesh of a node alone would be read back in
             // place, as a mesh of the block above.
-            bool meshOnly = reference is { Name: null } &&
+            bool meshOnly = reference is { Name: null, Block.VariantSets.Count: 0 } &&
                 reference.Block.Entities is [MeshEntity { Triangles.Length: > 0, IsHidden: false }] &&
                 Placements(reference.Block) > 1;
             var node = meshOnly
@@ -368,6 +384,19 @@ public sealed class GltfWriter : IDocumentWriter
                     transform.M03, transform.M13, transform.M23, 1);
             }
             MarkExtras(node, reference);
+            if (reference.Block.VariantSets.Count > 0)
+            {
+                if (node["extras"] is not JsonObject extras)
+                {
+                    node["extras"] = extras = [];
+                }
+                extras["variantSets"] = VariantSets(reference.Block);
+                if (reference.Variants.Count > 0)
+                {
+                    extras["variants"] = new JsonObject(reference.Variants.Order()
+                        .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value)));
+                }
+            }
             int index = AddNode(node);
             if (!_referenceNodes.TryGetValue(reference, out List<int>? nodes))
             {
@@ -380,6 +409,118 @@ public sealed class GltfWriter : IDocumentWriter
                 node["children"] = children;
             }
             return index;
+        }
+
+        // The sets of variants of a block, each material replaced as its index and that of its replacement.
+        private JsonArray VariantSets(Block block) =>
+        [
+            .. block.VariantSets.Select(set => (JsonNode)new JsonObject
+            {
+                ["name"] = set.Name,
+                ["options"] = new JsonArray([.. set.Options.Select(option => (JsonNode)new JsonObject
+                {
+                    ["name"] = option.Name,
+                    ["materials"] = new JsonArray([.. option.Materials.Select(pair =>
+                        (JsonNode)Array(MaterialOf(pair.Key), MaterialOf(pair.Value)))]),
+                })]),
+            }),
+        ];
+
+        // KHR_materials_variants: each option of each set of the blocks a variant of the file, named "set: option";
+        // each primitive of the meshes the blocks reach, maps the variants that replace its material. Null without
+        // variants.
+        private JsonObject? MaterialVariants()
+        {
+            var names = new List<string>();
+            var mappings = new Dictionary<JsonObject, Dictionary<int, SortedSet<int>>>(ReferenceEqualityComparer.Instance);
+            var materials = _materialIndices.ToDictionary(pair => pair.Value, pair => pair.Key);
+            foreach (Block block in document.Blocks.Prepend(document.Root).Where(block => block.VariantSets.Count > 0))
+            {
+                List<JsonObject> primitives = [.. Reached(block).Where(_meshIndices.ContainsKey)
+                    .Select(entity => _meshes[_meshIndices[entity]]!["primitives"]).OfType<JsonArray>()
+                    .SelectMany(array => array.OfType<JsonObject>()).Distinct(ReferenceEqualityComparer.Instance)
+                    .Cast<JsonObject>()];
+                foreach (VariantSet set in block.VariantSets)
+                {
+                    foreach (VariantOption option in set.Options.Where(option => option.Materials.Count > 0))
+                    {
+                        string name = $"{set.Name}: {option.Name}";
+                        int variant = names.IndexOf(name);
+                        if (variant < 0)
+                        {
+                            names.Add(name);
+                            variant = names.Count - 1;
+                        }
+                        foreach (JsonObject primitive in primitives)
+                        {
+                            if (primitive["material"]?.GetValue<int>() is not int index ||
+                                !materials.TryGetValue(index, out Material? material) ||
+                                !option.Materials.TryGetValue(material, out Material? replacement))
+                            {
+                                continue;
+                            }
+                            if (!mappings.TryGetValue(primitive, out Dictionary<int, SortedSet<int>>? byMaterial))
+                            {
+                                mappings[primitive] = byMaterial = [];
+                            }
+                            int shown = MaterialOf(replacement);
+                            if (!byMaterial.TryGetValue(shown, out SortedSet<int>? variants))
+                            {
+                                byMaterial[shown] = variants = [];
+                            }
+                            variants.Add(variant);
+                        }
+                    }
+                }
+            }
+            if (names.Count == 0)
+            {
+                return null;
+            }
+            foreach ((JsonObject primitive, Dictionary<int, SortedSet<int>> byMaterial) in mappings)
+            {
+                primitive["extensions"] = new JsonObject
+                {
+                    ["KHR_materials_variants"] = new JsonObject
+                    {
+                        ["mappings"] = new JsonArray([.. byMaterial.OrderBy(pair => pair.Key).Select(pair =>
+                            (JsonNode)new JsonObject
+                            {
+                                ["material"] = pair.Key,
+                                ["variants"] = new JsonArray([.. pair.Value.Select(v => (JsonNode)v)]),
+                            })]),
+                    },
+                };
+            }
+            return new JsonObject
+            {
+                ["variants"] = new JsonArray([.. names.Select(name => (JsonNode)new JsonObject { ["name"] = name })]),
+            };
+
+            // The meshes and the shapes a block places, itself or through the blocks it places.
+            static IEnumerable<Entity> Reached(Block block)
+            {
+                var seen = new HashSet<Block>(ReferenceEqualityComparer.Instance);
+                var pending = new Stack<Block>([block]);
+                while (pending.TryPop(out Block? each))
+                {
+                    if (!seen.Add(each))
+                    {
+                        continue;
+                    }
+                    foreach (Entity entity in each.Entities)
+                    {
+                        if (entity is BlockReference placed)
+                        {
+                            pending.Push(placed.Block);
+                        }
+                        else
+                        {
+                            yield return entity;
+                        }
+                    }
+                }
+            }
         }
 
         // A transformation of the toolkit as glTF sees it: conjugated by the rotation of the axes, in metres.

@@ -250,6 +250,97 @@ public sealed class GltfWriterTests : IDisposable
         Assert.Same(copy.Layers[1], socket.Layer);
     }
 
+    [Fact]
+    public void Variants_survive_a_round_trip_with_a_textured_material_that_no_mesh_shows()
+    {
+        var document = new Document();
+        var fabric = new Material("Fabric") { BaseColor = new Color(0.8f, 0.8f, 0.7f) };
+        var texture = new Texture("velvet", "image/png", Convert.FromBase64String(Pixel));
+        var velvet = new Material("Velvet") { BaseColorTexture = texture, TextureSize = 250, Roughness = 0.4f };
+        document.Materials.AddRange([fabric, velvet]);
+        document.Textures.Add(texture);
+        var armchair = new Block("Armchair")
+        {
+            Entities = { new MeshEntity([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new(0, 1, 2)]) { Material = fabric } },
+            VariantSets =
+            [
+                new VariantSet("Covering", [VariantOption.AsItIs("Fabric"),
+                    new VariantOption("Velvet", new Dictionary<Material, Material> { [fabric] = velvet })]),
+            ],
+        };
+        document.Blocks.Add(armchair);
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Identity)
+        {
+            Name = "Left",
+            Variants = new Dictionary<string, string> { ["Covering"] = "Velvet" },
+        });
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Translation(1000, 0, 0)) { Name = "Right" });
+
+        Document copy = RoundTrip(document);
+
+        var left = (BlockReference)copy.Root.Entities.Single(entity => entity.Name == "Left");
+        var right = (BlockReference)copy.Root.Entities.Single(entity => entity.Name == "Right");
+        Assert.Single(right.Block.VariantSets); // glTF nodes have one parent: each reference has a block of its own
+        VariantSet set = Assert.Single(left.Block.VariantSets);
+        Assert.Equal(["Fabric", "Velvet"], set.Options.Select(option => option.Name));
+        (Material replaced, Material replacement) = Assert.Single(set.Options[1].Materials);
+        Assert.Equal("Fabric", replaced.Name);
+        Assert.Equal("Velvet", replacement.Name);
+        Assert.Equal(0.4f, replacement.Roughness, precision: 3);
+        Assert.Equal(250, replacement.TextureSize);
+        Assert.Equal(texture.Data, replacement.BaseColorTexture!.Data);
+        Assert.Contains(replacement, copy.Materials);
+        Assert.Equal("Velvet", left.Variants["Covering"]);
+        Assert.Empty(right.Variants);
+        List<Entity> path = [left];
+        while (path[^1] is BlockReference { Block.Entities: [var inner] })
+        {
+            path.Add(inner);
+        }
+        MeshEntity seat = Assert.IsType<MeshEntity>(path[^1]);
+        Assert.Same(replacement, BlockReference.Shown(seat.Material, path));
+    }
+
+    [Fact]
+    public void The_variants_of_other_programs_become_a_set_of_the_model()
+    {
+        var document = new Document();
+        var fabric = new Material("Fabric");
+        var velvet = new Material("Velvet") { BaseColor = new Color(0.1f, 0.2f, 0.6f) };
+        document.Materials.AddRange([fabric, velvet]);
+        var armchair = new Block("Armchair")
+        {
+            Entities = { new MeshEntity([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new(0, 1, 2)]) { Material = fabric } },
+            VariantSets = [new VariantSet("Covering", [new VariantOption("Velvet",
+                new Dictionary<Material, Material> { [fabric] = velvet })])],
+        };
+        document.Blocks.Add(armchair);
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Identity) { Name = "Armchair" });
+        string path = Path.Combine(_folder, "khr.glb");
+        _writer.Write(document, path);
+        // As another program would write it: KHR_materials_variants only.
+        GltfFiles.EditJson(path, json =>
+        {
+            json["asset"]!["generator"] = "Another program";
+            foreach (System.Text.Json.Nodes.JsonNode? node in json["nodes"]!.AsArray())
+            {
+                node!.AsObject().Remove("extras");
+            }
+        });
+
+        Document read = _reader.Read(path, []);
+
+        VariantSet set = Assert.Single(read.Root.VariantSets);
+        Assert.Equal(["As it is", "Covering: Velvet"], set.Options.Select(option => option.Name));
+        (Material replaced, Material replacement) = Assert.Single(set.Options[1].Materials);
+        Assert.Equal(("Fabric", "Velvet"), (replaced.Name, replacement.Name));
+        Assert.Equal(new Color(0.1f, 0.2f, 0.6f), replacement.BaseColor);
+    }
+
+    // A PNG of one white pixel.
+    private const string Pixel =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
     private Document RoundTrip(Document document)
     {
         string path = Path.Combine(_folder, Guid.NewGuid() + ".glb");
