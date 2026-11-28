@@ -52,7 +52,7 @@ public sealed class TextureImageTests(HeadlessSession headless)
         Assert.Null(image);
     }
 
-    private static byte[] Png(byte[] rgba, int width, int height)
+    internal static byte[] Png(byte[] rgba, int width, int height)
     {
         using var bitmap = new WriteableBitmap(
             new PixelSize(width, height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Unpremul);

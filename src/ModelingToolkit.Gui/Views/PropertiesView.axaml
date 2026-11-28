@@ -248,6 +248,11 @@
                                                       x:DataType="vm:MenuChoice">
                                           <Setter Property="Header" Value="{Binding Label}" />
                                           <Setter Property="Command" Value="{Binding Choose}" />
+                                          <Setter Property="Icon">
+                                            <Template>
+                                              <Border Classes="swatch" Background="{Binding Brush}" />
+                                            </Template>
+                                          </Setter>
                                         </ControlTheme>
                                       </MenuFlyout.ItemContainerTheme>
                                     </MenuFlyout>
@@ -282,6 +287,11 @@
                                                 <Setter Property="Command" Value="{Binding Choose}" />
                                                 <Setter Property="ToggleType" Value="Radio" />
                                                 <Setter Property="IsChecked" Value="{Binding IsChosen, Mode=OneWay}" />
+                                                <Setter Property="Icon">
+                                                  <Template>
+                                                    <Border Classes="swatch" Background="{Binding Brush}" />
+                                                  </Template>
+                                                </Setter>
                                               </ControlTheme>
                                             </MenuFlyout.ItemContainerTheme>
                                           </MenuFlyout>

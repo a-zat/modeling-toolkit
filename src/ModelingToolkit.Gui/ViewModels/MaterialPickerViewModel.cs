@@ -17,9 +17,7 @@ public sealed record MaterialSwatch(string Name, IBrush Brush, Material? Materia
     internal static MaterialSwatch Of(Material? material) =>
         new(material?.Name ?? "Default", BrushOf(material), material, null);
 
-    internal static IBrush BrushOf(Material? material) => material is null
-        ? new Avalonia.Media.Immutable.ImmutableSolidColorBrush(Avalonia.Media.Color.FromRgb(0x6C, 0x73, 0x80))
-        : new Avalonia.Media.Immutable.ImmutableSolidColorBrush(ColorSpaces.ToSrgb(material.BaseColor));
+    internal static IBrush BrushOf(Material? material) => MaterialSwatchBrushes.Of(material);
 }
 
 /// <summary>

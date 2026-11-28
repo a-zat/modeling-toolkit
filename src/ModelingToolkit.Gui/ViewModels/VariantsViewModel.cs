@@ -13,6 +13,11 @@ public sealed record MenuChoice(string Label, object? Value)
 
     public bool IsChosen { get; init; }
 
+    /// <summary>The swatch of a material to choose; null for a choice that is not one.</summary>
+    public Avalonia.Media.IBrush? Brush { get; init; }
+
+    public bool HasBrush => Brush is not null;
+
     public override string ToString() => Label;
 }
 
@@ -355,6 +360,7 @@ public sealed partial class VariantOptionRow : ObservableObject
                 {
                     Choose = new RelayCommand(() => owner.Replace(set, index, pair.Key, material)),
                     IsChosen = ReferenceEquals(material, pair.Value),
+                    Brush = MaterialSwatch.BrushOf(material),
                 }),
             ], new RelayCommand(() => owner.Replace(set, index, pair.Key, null)))),
         ];
@@ -363,6 +369,7 @@ public sealed partial class VariantOptionRow : ObservableObject
             .. used.Where(material => !option.Materials.ContainsKey(material)).Select(material =>
                 new MenuChoice(material.Name, material)
                 {
+                    Brush = MaterialSwatch.BrushOf(material),
                     // Replaced by itself until another is chosen: kept, so that the row stays to choose it.
                     Choose = new RelayCommand(() => owner.Replace(set, index, material,
                         materials.FirstOrDefault(other => !ReferenceEquals(other, material)) ?? material)),
