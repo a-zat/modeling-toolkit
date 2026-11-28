@@ -302,6 +302,34 @@ public sealed class GltfWriterTests : IDisposable
     }
 
     [Fact]
+    public void An_option_replaces_the_material_of_its_block_when_other_materials_have_the_same_name()
+    {
+        var document = new Document();
+        var green = new Material("material_0") { BaseColor = new Color(0.1f, 0.6f, 0.2f) };
+        var grey = new Material("material_0") { BaseColor = new Color(0.5f, 0.5f, 0.5f) };
+        var orange = new Material("Orange") { BaseColor = new Color(0.9f, 0.4f, 0.1f) };
+        document.Materials.AddRange([green, grey, orange]);
+        MeshEntity Mesh(Material material) =>
+            new([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new(0, 1, 2)]) { Material = material };
+        var armchair = new Block("Armchair")
+        {
+            Entities = { Mesh(green) },
+            VariantSets = [new VariantSet("Covering", [VariantOption.AsItIs("Green"),
+                new VariantOption("Orange", new Dictionary<Material, Material> { [green] = orange })])],
+        };
+        var shelf = new Block("Shelf") { Entities = { Mesh(grey) } };
+        document.Blocks.AddRange([shelf, armchair]);
+        document.Root.Entities.Add(new BlockReference(shelf, Transform.Identity) { Name = "Shelf" });
+        document.Root.Entities.Add(new BlockReference(armchair, Transform.Translation(500, 0, 0)) { Name = "Armchair" });
+
+        Document copy = RoundTrip(document);
+
+        var placed = (BlockReference)copy.Root.Entities.Single(entity => entity.Name == "Armchair");
+        Material replaced = Assert.Single(placed.Block.VariantSets[0].Options[1].Materials).Key;
+        Assert.Equal(new Color(0.1f, 0.6f, 0.2f), replaced.BaseColor); // the green of the armchair, not the grey
+    }
+
+    [Fact]
     public void The_variants_of_other_programs_become_a_set_of_the_model()
     {
         var document = new Document();
