@@ -303,6 +303,20 @@ public sealed partial class ModelTreeViewModel : ObservableObject
 
         SelectedNode = null;
         Model = root is null ? null : ModelNodeViewModel.ForRoot(root);
+        Model?.ShowRootVariants(_rootVariants);
+    }
+
+    private IReadOnlyDictionary<string, string> _rootVariants = new Dictionary<string, string>();
+
+    /// <summary>
+    /// The options shown of the sets of variants of the root, as the view of the tab of a block shows them: the nodes of
+    /// the parts they hide are faint.
+    /// </summary>
+    public void ShowRootVariants(IReadOnlyDictionary<string, string> choices)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        _rootVariants = choices;
+        Model?.ShowRootVariants(choices);
     }
 
     partial void OnModelChanged(ModelNodeViewModel? oldValue, ModelNodeViewModel? newValue)

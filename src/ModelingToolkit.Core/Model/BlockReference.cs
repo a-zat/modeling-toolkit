@@ -119,6 +119,50 @@ public sealed class BlockReference : Entity
         return false;
     }
 
+    // The box of what the reference shows: without the parts that the options chosen hide, with which it is not the box
+    // of its block, kept for all the references to it.
     internal override BoundingBox ComputeBoundingBox(Dictionary<Block, BoundingBox> blockBoxes) =>
-        Block.ComputeBoundingBox(blockBoxes).Transform(Transform);
+        (HidesParts ? ShownBox(Block, [this], blockBoxes) : Block.ComputeBoundingBox(blockBoxes)).Transform(Transform);
+
+    private bool HidesParts => Block.VariantSets.Count > 0 && ChosenOptions().Any(pair => pair.Option.Hidden.Count > 0);
+
+    // The box of the parts of a block that the references of the path placing it show, in the block.
+    private static BoundingBox ShownBox(Block block, List<Entity> path, Dictionary<Block, BoundingBox> blockBoxes)
+    {
+        BoundingBox box = BoundingBox.Empty;
+        foreach (Entity entity in block.Entities)
+        {
+            path.Add(entity);
+            if (!IsHiddenByVariants(path))
+            {
+                box = box.Union(entity is BlockReference placed && HidesBelow(path)
+                    ? ShownBox(placed.Block, path, blockBoxes).Transform(placed.Transform)
+                    : entity.ComputeBoundingBox(blockBoxes));
+            }
+            path.RemoveAt(path.Count - 1);
+        }
+        return box;
+    }
+
+    // Whether a reference of a path hides a part inside the entity the path ends with.
+    private static bool HidesBelow(List<Entity> path)
+    {
+        for (int i = 0; i < path.Count - 1; i++)
+        {
+            if (path[i] is not BlockReference { Block.VariantSets.Count: > 0 } reference)
+            {
+                continue;
+            }
+            int length = path.Count - 1 - i; // of the path from its block to the entity
+            foreach ((VariantSet _, VariantOption option) in reference.ChosenOptions())
+            {
+                if (option.Hidden.Any(part => part.Count > length &&
+                        Enumerable.Range(0, length).All(k => ReferenceEquals(part[k], path[i + 1 + k]))))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
 }

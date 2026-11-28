@@ -60,7 +60,8 @@
                           CommandParameter="{Binding}" />
               </ContextMenu>
             </Grid.ContextMenu>
-            <Panel Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="{Binding IsVisible, Converter={x:Static vm:VisibilityLabel.Opacity}}">
+            <Panel Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,6,0" Opacity="{Binding IsShown, Converter={x:Static vm:VisibilityLabel.Opacity}}"
+                   ToolTip.Tip="{Binding HiddenTip}">
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Document}" IsVisible="{Binding IsRoot}" />
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.CubeLink}" IsVisible="{Binding IsComponent}" />
               <PathIcon Width="16" Height="16" Data="{StaticResource Icon.Triangle}" IsVisible="{Binding IsMesh}" />
@@ -69,7 +70,7 @@
             </Panel>
             <TextBlock Grid.Column="1" x:Name="NodeName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        IsVisible="{Binding !IsRenaming}"
-                       Opacity="{Binding IsVisible, Converter={x:Static vm:VisibilityLabel.Opacity}}"
+                       Opacity="{Binding IsShown, Converter={x:Static vm:VisibilityLabel.Opacity}}"
                        ToolTip.Tip="{Binding Name}">
               <Run Text="{Binding Name}" />
               <Run Text="{Binding DetailSpaced}" Foreground="{DynamicResource Mtk.ForegroundSecondary}" FontWeight="Normal" />

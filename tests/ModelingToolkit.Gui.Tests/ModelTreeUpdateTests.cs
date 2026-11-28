@@ -246,6 +246,54 @@ public sealed class ModelTreeUpdateTests
     }
 
     [Fact]
+    public void TheOutlineFadesThePartsThatTheOptionsChosenHideInTheModelAndInTheTabOfTheBlock()
+    {
+        var door = new Block("Door") { Entities = { Square() } };
+        var wardrobe = new Block("Wardrobe");
+        var hinged = new BlockReference(door, Transform.Identity) { Name = "Hinged" };
+        var sliding = new BlockReference(door, Transform.Translation(0, 0, 100)) { Name = "Sliding" };
+        wardrobe.Entities.Add(hinged);
+        wardrobe.Entities.Add(sliding);
+        var document = new Document();
+        document.Blocks.AddRange([door, wardrobe]);
+        wardrobe.VariantSets =
+        [
+            new VariantSet("Doors",
+            [
+                new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[hinged]] },
+            ]),
+        ];
+        var placed = new BlockReference(wardrobe, Transform.Identity);
+        document.Root.Entities.Add(placed);
+        var session = new ModelingToolkit.Core.Editing.EditSession(document);
+        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        tree.Show(document.Root);
+        ModelNodeViewModel wardrobeNode = tree.Model!.Children[0];
+        ModelNodeViewModel hingedNode = wardrobeNode.Children[0];
+        ModelNodeViewModel slidingNode = wardrobeNode.Children[1];
+
+        Assert.True(wardrobeNode.IsShown);
+        Assert.True(hingedNode.IsShown);
+        Assert.False(slidingNode.IsShown);
+        Assert.True(slidingNode.IsVisible); // its eye stays open: it is not hidden itself
+        Assert.NotNull(slidingNode.HiddenTip);
+        var changed = new List<string?>();
+        slidingNode.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        session.Execute(new ModelingToolkit.Core.Editing.ChooseVariantCommand([placed], "Doors", "Sliding"));
+        Assert.Contains(nameof(ModelNodeViewModel.IsShown), changed);
+        Assert.True(slidingNode.IsShown);
+        Assert.False(hingedNode.IsShown);
+
+        // In the tab of the block, the option its view shows.
+        tree.Show(wardrobe);
+        Assert.False(tree.Model.Children[1].IsShown); // the first option
+        tree.ShowRootVariants(new Dictionary<string, string> { ["Doors"] = "Sliding" });
+        Assert.True(tree.Model.Children[1].IsShown);
+        Assert.False(tree.Model.Children[0].IsShown);
+    }
+
+    [Fact]
     public void AddedAndRemovedEntitiesChangeTheChildrenKeepingTheOtherNodes()
     {
         var wheel = new Block("Wheel") { Entities = { Square() } };

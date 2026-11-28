@@ -190,6 +190,49 @@ public sealed class VariantTests
     }
 
     [Fact]
+    public void The_box_of_a_reference_leaves_out_the_parts_its_options_hide_even_inside_the_blocks_it_places()
+    {
+        // A wardrobe: a column with a post and a hinged door, and a sliding door further on and higher.
+        var door = new Block("Door");
+        door.Entities.Add(new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]));
+        var column = new Block("Column");
+        var hinged = new BlockReference(door, Transform.Identity);
+        column.Entities.Add(hinged);
+        column.Entities.Add(new MeshEntity([new(5, 0, 0), new(6, 0, 0), new(5, 1, 0)], [new(0, 1, 2)]));
+        var wardrobe = new Block("Wardrobe");
+        var inColumn = new BlockReference(column, Transform.Identity);
+        var sliding = new BlockReference(door, Transform.Translation(10, 0, 100));
+        wardrobe.Entities.Add(inColumn);
+        wardrobe.Entities.Add(sliding);
+        _document.Blocks.AddRange([door, column, wardrobe]);
+        wardrobe.VariantSets =
+        [
+            new VariantSet("Doors",
+            [
+                new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[inColumn, hinged]] },
+            ]),
+        ];
+        var first = new BlockReference(wardrobe, Transform.Translation(0, 0, 1000));
+        var other = new BlockReference(wardrobe, Transform.Identity)
+        {
+            Variants = new Dictionary<string, string> { ["Doors"] = "Sliding" },
+        };
+
+        BoundingBox hingedBox = first.GetBoundingBox();
+        Assert.Equal(new Point3d(0, 0, 1000), hingedBox.Min);
+        Assert.Equal(new Point3d(6, 1, 1000), hingedBox.Max);
+        BoundingBox slidingBox = other.GetBoundingBox();
+        Assert.Equal(new Point3d(5, 0, 0), slidingBox.Min);
+        Assert.Equal(new Point3d(11, 1, 100), slidingBox.Max);
+        // The block keeps the box of all its parts, and a reference that hides nothing has it too.
+        Assert.Equal(new Point3d(11, 1, 100), wardrobe.GetBoundingBox().Max);
+        wardrobe.VariantSets = [wardrobe.VariantSets[0] with { Options = [VariantOption.AsItIs("All")] }];
+        Assert.Equal(new Point3d(0, 0, 1000), first.GetBoundingBox().Min);
+        Assert.Equal(new Point3d(11, 1, 1100), first.GetBoundingBox().Max);
+    }
+
+    [Fact]
     public void A_block_draft_hides_its_own_copies_of_the_parts_and_saves_the_parts_it_hides_as_those_of_the_block()
     {
         var door = new Block("Door");

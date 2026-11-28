@@ -44,6 +44,14 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         };
         Pose = Animations.Pose;
         Animations.PropertyChanged += OnAnimationsChanged;
+        // The outline marks the parts that the options of the tab of a block hide, as its view leaves them out.
+        Properties.Variants.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(VariantsViewModel.Preview))
+            {
+                ModelTree.ShowRootVariants(Properties.Variants.Preview);
+            }
+        };
         Properties.Picker.ChooseImage = () => shell.FileDialogs?.OpenAsync(
             "Choose an image for the material", [new FileType("Images", [".png", ".jpg", ".jpeg", ".webp"])])
             ?? Task.FromResult<string?>(null);

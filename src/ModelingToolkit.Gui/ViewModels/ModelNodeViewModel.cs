@@ -18,12 +18,20 @@ namespace ModelingToolkit.Gui.ViewModels;
 public sealed partial class ModelNodeViewModel : ObservableObject
 {
     private readonly Block? _block;
+    private readonly RootVariants _rootVariants;
     private IReadOnlyList<ModelNodeViewModel>? _children;
+
+    // The options shown of the sets of variants of the root, shared by the nodes of a tree.
+    private sealed class RootVariants
+    {
+        public BlockReference? Choices { get; set; }
+    }
 
     private ModelNodeViewModel(
         string name, string? detail, Entity? entity, IReadOnlyList<Entity> path, Block? block, Document? document,
-        bool isGeometry = false)
+        RootVariants rootVariants, bool isGeometry = false)
     {
+        _rootVariants = rootVariants;
         _name = name;
         _detail = detail;
         Entity = entity;
@@ -122,6 +130,40 @@ public sealed partial class ModelNodeViewModel : ObservableObject
     /// </summary>
     public bool IsVisible => Entity is not ({ IsHidden: true } or { Layer.IsHidden: true });
 
+    /// <summary>
+    /// Whether the options of variants chosen hide the entity: those of the components above it, or those of the root
+    /// that the view of its tab shows.
+    /// </summary>
+    public bool IsHiddenByVariants => Entity is not null &&
+        (BlockReference.IsHiddenByVariants(Path) || _rootVariants.Choices?.Hides(Path, 0) == true);
+
+    /// <summary>Whether the 3D view shows the entity: visible, and hidden by no option of variants.</summary>
+    public bool IsShown => IsVisible && !IsHiddenByVariants;
+
+    /// <summary>Why the 3D view does not show an entity that is visible.</summary>
+    public string? HiddenTip => IsVisible && IsHiddenByVariants ? "Hidden by the options of variants chosen" : null;
+
+    /// <summary>The node of the tree, and those built under it, follow the options shown of the variants of the root.</summary>
+    internal void ShowRootVariants(IReadOnlyDictionary<string, string> choices)
+    {
+        Block root = _block!;
+        _rootVariants.Choices = root.VariantSets.Count == 0
+            ? null
+            : new BlockReference(root, Core.Geometry.Transform.Identity) { Variants = choices };
+        RaiseShown();
+    }
+
+    private void RaiseShown()
+    {
+        OnPropertyChanged(nameof(IsHiddenByVariants));
+        OnPropertyChanged(nameof(IsShown));
+        OnPropertyChanged(nameof(HiddenTip));
+        foreach (ModelNodeViewModel child in _children ?? [])
+        {
+            child.RaiseShown();
+        }
+    }
+
     /// <summary>Whether the node can be renamed, and shown or hidden: one of an entity.</summary>
     public bool HasEntity => Entity is not null;
 
@@ -140,7 +182,7 @@ public sealed partial class ModelNodeViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(root);
         Document document = root.Document ?? throw new ArgumentException("The block is in no document.", nameof(root));
-        return new(root.Name, null, null, [], root, document) { IsExpanded = true };
+        return new(root.Name, null, null, [], root, document, new RootVariants()) { IsExpanded = true };
     }
 
     /// <summary>
@@ -167,10 +209,12 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         {
             (Name, Detail) = Label(Entity);
             OnPropertyChanged(nameof(IsVisible));
+            OnPropertyChanged(nameof(IsShown));
         }
         else if (change is Core.Model.PropertyChanged { Target: Layer layer } && ReferenceEquals(Entity?.Layer, layer))
         {
-            OnPropertyChanged(nameof(IsVisible)); // its layer shown or hidden
+            OnPropertyChanged(nameof(IsVisible));
+            OnPropertyChanged(nameof(IsShown)); // its layer shown or hidden
         }
         else if (IsRoot && change is Core.Model.PropertyChanged { Target: Block block } && ReferenceEquals(block, _block))
         {
@@ -188,6 +232,12 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         foreach (ModelNodeViewModel child in _children ?? [])
         {
             child.Apply(change);
+        }
+        // An option chosen, or the parts that an option hides, change what the options hide anywhere in the tree.
+        if (IsRoot && change is Core.Model.PropertyChanged
+            { Property: nameof(BlockReference.Variants) or nameof(Block.VariantSets) })
+        {
+            RaiseShown();
         }
     }
 
@@ -258,7 +308,8 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         else if (geometry.Length > 1)
         {
             children.Add(previous.FirstOrDefault(child => child.IsGeometry) ??
-                new ModelNodeViewModel("Geometry", GeometryDetail(_block), null, Path, _block, null, isGeometry: true));
+                new ModelNodeViewModel("Geometry", GeometryDetail(_block), null, Path, _block, null, _rootVariants,
+                    isGeometry: true));
         }
         return children;
     }
@@ -290,7 +341,7 @@ public sealed partial class ModelNodeViewModel : ObservableObject
     private ModelNodeViewModel Child(Entity entity)
     {
         (string name, string? detail) = Label(entity);
-        return new(name, detail, entity, [.. Path, entity], (entity as BlockReference)?.Block, null);
+        return new(name, detail, entity, [.. Path, entity], (entity as BlockReference)?.Block, null, _rootVariants);
     }
 
     internal static (string Name, string? Detail) Label(Entity entity)
