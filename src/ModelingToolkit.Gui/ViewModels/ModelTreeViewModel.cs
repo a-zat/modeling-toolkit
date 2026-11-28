@@ -44,9 +44,16 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         return [.. selected.Where(n => !n.Path.Take(n.Path.Count - 1).Any(entities.Contains))];
     }
 
+    /// <summary>
+    /// The nodes the commands of the outline act on: the one selected last with the others selected, less those inside
+    /// another of them; none when no entity is selected.
+    /// </summary>
+    internal List<ModelNodeViewModel> SelectedTargets() =>
+        SelectedNode is { Entity: not null } node ? TargetsOf(node) : [];
+
     // The commands of the nodes, each built in the document as it is, applied from the last entity of each block to the
     // first, so that undoing puts each back where it was.
-    private static IEnumerable<ModelNodeViewModel> InBlockOrder(IEnumerable<ModelNodeViewModel> nodes) =>
+    internal static IEnumerable<ModelNodeViewModel> InBlockOrder(IEnumerable<ModelNodeViewModel> nodes) =>
         nodes.OrderByDescending(n => n.Entity!.Owner?.Entities.IndexOf(n.Entity!) ?? -1);
 
     /// <summary>

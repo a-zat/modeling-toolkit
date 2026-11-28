@@ -7,7 +7,7 @@ using ModelingToolkit.Kernel.Occt;
 
 namespace ModelingToolkit.Gui.Tests;
 
-/// <summary>Cut, copy and paste of the entity selected.</summary>
+/// <summary>Cut, copy and paste of the entities selected.</summary>
 public sealed class ClipboardTests : IDisposable
 {
     private readonly OcctKernel _kernel = new();
@@ -52,6 +52,30 @@ public sealed class ClipboardTests : IDisposable
         viewModel.PasteCommand.Execute(null);
 
         Assert.Equal(box.GetBoundingBox(), Assert.Single(viewModel.Document.Root.Entities).GetBoundingBox());
+    }
+
+    [Fact]
+    public async Task Several_entities_selected_are_cut_in_one_step_and_pasted_together_where_they_were_selected()
+    {
+        MainWindowViewModel viewModel = await Open();
+        Entity box = viewModel.Document!.Root.Entities[0];
+        var other = new BrepEntity(_kernel, _kernel.MakeBox(10, 10, 10)) { Name = "Small" };
+        viewModel.Document.Root.Entities.Add(other);
+        ModelTreeViewModel tree = viewModel.ActiveWorkspace.ModelTree;
+        tree.SelectAll([[box], [other]], add: false);
+
+        viewModel.CutCommand.Execute(null);
+        Assert.Empty(viewModel.Document.Root.Entities);
+        Assert.Contains("Cut", viewModel.UndoTip, StringComparison.Ordinal);
+        viewModel.PasteCommand.Execute(null);
+
+        Assert.Equal(["Box", "Small"], viewModel.Document.Root.Entities.Select(entity => entity.Name));
+        Assert.Equal(box.GetBoundingBox(), viewModel.Document.Root.Entities[0].GetBoundingBox());
+        Assert.Equal(2, viewModel.ActiveWorkspace.SelectedPaths.Count);
+        Assert.False(Assert.IsType<SelectTool>(viewModel.ActiveWorkspace.ActiveTool).IsPlacing);
+        Assert.Contains("2 items", viewModel.StatusMessage, StringComparison.Ordinal);
+        viewModel.UndoCommand.Execute(null); // the paste, in one step
+        Assert.Empty(viewModel.Document.Root.Entities);
     }
 
     private async Task<MainWindowViewModel> Open()

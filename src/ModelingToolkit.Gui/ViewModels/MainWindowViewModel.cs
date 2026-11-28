@@ -434,25 +434,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Shows the simplification of a component, in a window of its own; set by the main window.</summary>
     public Func<SimplifyViewModel, Task>? ShowSimplify { get; set; }
 
+    /// <summary>Copies the entities selected, all those selected with the one selected last.</summary>
     [RelayCommand(CanExecute = nameof(CanCopy))]
     private void Copy()
     {
-        _clipboard.Copy(WorkSession!.Document, ActiveWorkspace.ModelTree.SelectedNode!.Path);
+        _clipboard.Copy(WorkSession!.Document, [.. ActiveWorkspace.ModelTree.SelectedTargets().Select(node => node.Path)]);
         OnEditingChanged();
     }
 
+    /// <summary>Copies the entities selected and deletes them, in one step.</summary>
     [RelayCommand(CanExecute = nameof(CanCopy))]
     private void Cut()
     {
-        ModelNodeViewModel node = ActiveWorkspace.ModelTree.SelectedNode!;
-        _clipboard.Copy(WorkSession!.Document, node.Path);
-        Edit(new CompositeCommand("Cut", [new DeleteCommand(node.Entity!)]));
+        List<ModelNodeViewModel> targets = ActiveWorkspace.ModelTree.SelectedTargets();
+        _clipboard.Copy(WorkSession!.Document, [.. targets.Select(node => node.Path)]);
+        Edit(new CompositeCommand("Cut",
+            [.. ModelTreeViewModel.InBlockOrder(targets).Select(node => new DeleteCommand(node.Entity!))]));
         OnEditingChanged();
     }
 
     /// <summary>
     /// Pastes what was cut or copied in the block being edited, as an imported model: it follows the pointer until a
-    /// click places it, selected as in the 3D view; Escape takes it out again.
+    /// click places it, selected as in the 3D view; Escape takes it out again. Several are pasted where they were copied
+    /// from, selected.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanPaste))]
     private void Paste()
@@ -469,7 +473,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         StatusMessage = workspace.PlaceAdded(paste.Pasted, paste.Command)
             ? "Pasted. Click where it goes, or press Esc to leave it out."
-            : "Pasted.";
+            : paste.Pasted.Count > 1 ? $"Pasted {paste.Pasted.Count} items where they were copied from." : "Pasted.";
     }
 
     [RelayCommand(CanExecute = nameof(CanDelete))]
@@ -1180,7 +1184,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             if (workspace.Edit(command))
             {
                 // Placed at the origin, it is then moved where it goes.
-                bool placing = workspace.PlaceAdded(command.Reference, command);
+                bool placing = workspace.PlaceAdded([command.Reference], command);
                 string place = placing ? " Click where it goes, or press Esc to leave it out." : "";
                 StatusMessage = warnings.Count switch
                 {

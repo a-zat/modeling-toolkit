@@ -1059,20 +1059,26 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>
     /// An entity just added by a command, selected as in the 3D view, follows the pointer by a point of its bottom until
-    /// a click places it, snapped to what is there; Escape undoes the command. False when it cannot be placed so.
+    /// a click places it, snapped to what is there; Escape undoes the command. Several are selected where they are, the
+    /// move tool moving one entity at a time. False when they do not follow the pointer.
     /// </summary>
-    internal bool PlaceAdded(Entity added, IEditCommand command)
+    internal bool PlaceAdded(IReadOnlyList<Entity> added, IEditCommand command)
     {
-        _toolHost.SelectEntity([added]);
+        if (added is not [var one])
+        {
+            ModelTree.SelectAll([.. added.Select(entity => (IReadOnlyList<Entity>)[entity])], add: false);
+            return false;
+        }
+        _toolHost.SelectEntity([one]);
         if (!IsEditable || Tools.FirstOrDefault(item => item.Tool is SelectTool) is not { } select)
         {
             return false;
         }
         ActivateTool(select);
-        Point3d anchor = PlacingPoint(added);
+        Point3d anchor = PlacingPoint(one);
         return ((SelectTool)select.Tool).Place(anchor, () =>
         {
-            if (Session is { CanUndo: true } session && session.UndoName == command.Name && added.Owner is not null)
+            if (Session is { CanUndo: true } session && session.UndoName == command.Name && one.Owner is not null)
             {
                 session.Undo();
             }

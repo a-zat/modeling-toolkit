@@ -55,6 +55,13 @@
                           Command="{Binding $parent[TreeView].((vm:ModelTreeViewModel)DataContext).OpenCommand}"
                           CommandParameter="{Binding}" />
                 <Separator />
+                <MenuItem Header="Cut" InputGesture="{OnPlatform Default=Ctrl+X, macOS=Cmd+X}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CutCommand}" />
+                <MenuItem Header="Copy" InputGesture="{OnPlatform Default=Ctrl+C, macOS=Cmd+C}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CopyCommand}" />
+                <MenuItem Header="Paste" InputGesture="{OnPlatform Default=Ctrl+V, macOS=Cmd+V}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PasteCommand}" />
+                <Separator />
                 <MenuItem Header="Delete" InputGesture="Back"
                           Command="{Binding $parent[TreeView].((vm:ModelTreeViewModel)DataContext).DeleteCommand}"
                           CommandParameter="{Binding}" />
