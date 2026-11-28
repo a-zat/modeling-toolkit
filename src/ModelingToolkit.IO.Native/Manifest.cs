@@ -37,7 +37,11 @@ internal sealed record BlockEntry(string Name, List<EntityEntry> Entities, List<
 internal sealed record VariantSetEntry(string Name, List<VariantOptionEntry> Options);
 
 /// <param name="Materials">The materials replaced, each as the index of the material and that of its replacement.</param>
-internal sealed record VariantOptionEntry(string Name, List<int[]> Materials);
+/// <param name="Hidden">
+/// The parts hidden, each as its path of indices: of an entity of the block, then of one of the block that entity
+/// places, and so on; absent for none.
+/// </param>
+internal sealed record VariantOptionEntry(string Name, List<int[]> Materials, List<int[]>? Hidden = null);
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(MeshEntry), "mesh")]

@@ -366,7 +366,20 @@ public sealed partial class PropertiesViewModel : ObservableObject
         {
             Variants.Clear();
         }
+        // The parts selected in the tab of a block, shown or hidden by the options of its variants.
+        if (Edit is { } editParts && IsOfBlock && node is { IsRoot: false } && _document is { Root.VariantSets.Count: > 0 } draft &&
+            SelectedPaths?.Invoke() is { Count: > 0 } paths)
+        {
+            Variants.ShowParts(draft, paths, editParts);
+        }
+        else
+        {
+            Variants.ClearParts();
+        }
     }
+
+    /// <summary>The paths of the entities selected, from the root of the outline.</summary>
+    public Func<IReadOnlyList<IReadOnlyList<Entity>>>? SelectedPaths { get; set; }
 
     /// <summary>The material of the surfaces selected; null when they have none, or different ones.</summary>
     public Material? Material { get; private set; }

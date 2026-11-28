@@ -90,6 +90,12 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
             {
                 Fill(document.Blocks[index], manifest.Blocks[index], document);
             }
+            // The parts the options hide, once all the blocks hold their entities.
+            ReadHiddenParts(document.Root, manifest.Root);
+            for (int index = 0; index < manifest.Blocks.Count; index++)
+            {
+                ReadHiddenParts(document.Blocks[index], manifest.Blocks[index]);
+            }
             document.Animations.AddRange((manifest.Animations ?? []).Select(entry => ToAnimation(entry, document)));
             foreach (AttachmentEntry entry in manifest.Attachments ?? [])
             {
@@ -176,6 +182,42 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
                 BaseColorTexture = entry.BaseColorTexture is int texture ? At(textures, texture, "texture") : null,
                 TextureSize = entry.TextureSize is > 0 and float size && float.IsFinite(size) ? size : 1000f,
             };
+        }
+
+        private static void ReadHiddenParts(Block block, BlockEntry entry)
+        {
+            if (entry.Variants is not { } sets || !sets.Any(set => set.Options.Any(option => option.Hidden is { Count: > 0 })))
+            {
+                return;
+            }
+            block.VariantSets = [.. block.VariantSets.Select((set, s) => set with
+            {
+                Options = [.. set.Options.Select((option, o) => sets[s].Options[o].Hidden is { Count: > 0 } hidden
+                    ? option with { Hidden = [.. hidden.Select(path => PartAt(block, path))] }
+                    : option)],
+            })];
+        }
+
+        // The part at a path of indices from a block.
+        private static List<Entity> PartAt(Block block, int[] indices)
+        {
+            if (indices is not { Length: > 0 })
+            {
+                throw new InvalidDataException("A hidden part needs a path.");
+            }
+            var path = new List<Entity>(indices.Length);
+            Block? holder = block;
+            foreach (int index in indices)
+            {
+                if (holder is null || index < 0 || index >= holder.Entities.Count)
+                {
+                    throw new InvalidDataException($"A hidden part has no entity at index {index}.");
+                }
+                Entity entity = holder.Entities[index];
+                path.Add(entity);
+                holder = (entity as BlockReference)?.Block;
+            }
+            return path;
         }
 
         private void Fill(Block block, BlockEntry entry, Document document)

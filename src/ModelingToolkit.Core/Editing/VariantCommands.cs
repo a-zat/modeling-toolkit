@@ -4,7 +4,7 @@ namespace ModelingToolkit.Core.Editing;
 
 /// <summary>
 /// Gives a block other sets of variants: a set or an option added, renamed, taken away, or a material it replaces
-/// changed. The references that chose a set or an option by a name renamed follow it.
+/// changed, or a part it hides. The references that chose a set or an option by a name renamed follow it.
 /// </summary>
 public sealed class SetVariantSetsCommand : IEditCommand
 {

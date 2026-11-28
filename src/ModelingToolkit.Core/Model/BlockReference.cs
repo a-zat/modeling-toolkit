@@ -85,6 +85,40 @@ public sealed class BlockReference : Entity
         return material;
     }
 
+    /// <summary>
+    /// Whether the options chosen by the references of a path hide the part it ends with, that of a reference hiding
+    /// what it places by its path from its block.
+    /// </summary>
+    public static bool IsHiddenByVariants(IReadOnlyList<Entity> path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        for (int i = path.Count - 2; i >= 0; i--)
+        {
+            if (path[i] is BlockReference reference && reference.Hides(path, i + 1))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Whether the options chosen hide the part a path from the block ends with, the path starting at an index of it.</summary>
+    public bool Hides(IReadOnlyList<Entity> path, int start)
+    {
+        if (Block.VariantSets.Count == 0)
+        {
+            return false;
+        }
+        foreach ((VariantSet _, VariantOption option) in ChosenOptions())
+        {
+            if (option.Hidden.Count > 0 && option.Hides(path, start))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal override BoundingBox ComputeBoundingBox(Dictionary<Block, BoundingBox> blockBoxes) =>
         Block.ComputeBoundingBox(blockBoxes).Transform(Transform);
 }

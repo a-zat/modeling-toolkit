@@ -329,7 +329,8 @@ public sealed class GltfReader : IDocumentReader
                 }
             }
 
-            new GltfVariants(file.RootElement, binary, document).Read(nodes, ReferenceOf);
+            new GltfVariants(file.RootElement, binary, document).Read(nodes, ReferenceOf,
+                node => parents.TryGetValue(node, out int parent) ? parent : null);
 
             var anchors = new Dictionary<int, AnchorEntity>();
             int lost = 0;

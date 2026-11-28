@@ -33,6 +33,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         ModelTree.Edit = Edit;
         Layers.Edit = Edit;
         Layers.Select = path => ModelTree.SelectCommand.Execute(path);
+        Properties.SelectedPaths = () => SelectedPaths;
         Properties.SelectedEntities = () =>
             [.. ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Select(node => node.Entity).OfType<Entity>()];
         ModelTree.SelectedNodes.CollectionChanged += (_, _) =>

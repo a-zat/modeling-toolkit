@@ -417,6 +417,40 @@ public sealed class TabsTests : IDisposable
         Assert.Equal("Dark", Assert.Single(Model.Properties.Variants.Choices).Chosen);
     }
 
+    [Fact]
+    public async Task InTheTabOfABlockThePartsSelectedAreHiddenByTheOptionsUnticked()
+    {
+        await OpenParts(inRoom: true);
+        Block room = _viewModel.Document!.Blocks.Single(block => block.Name == "Room");
+        _viewModel.Open(room, "Model");
+        WorkspaceViewModel tab = _viewModel.ActiveWorkspace;
+        tab.ModelTree.SelectedNode = tab.ModelTree.Model;
+        VariantsViewModel variants = tab.Properties.Variants;
+        variants.AddSetCommand.Execute(null);
+        variants.Sets[0].AddOptionCommand.Execute(null); // "As it is" and "Option 2", or as the set names it
+        string second = variants.Sets[0].Options[1].Name;
+        var copyOfLeft = (BlockReference)tab.Root!.Entities[0];
+
+        tab.ModelTree.SelectCommand.Execute(new Entity[] { copyOfLeft });
+        Assert.True(tab.Properties.Variants.HasParts);
+        VariantPartsRow row = Assert.Single(tab.Properties.Variants.Parts);
+        Assert.Equal([true, true], row.Options.Select(option => option.IsShown));
+        row.Options[1].Toggle.Execute(null);
+
+        row = Assert.Single(tab.Properties.Variants.Parts);
+        Assert.Equal([true, false], row.Options.Select(option => option.IsShown));
+        Assert.Equal(second, tab.Properties.Variants.Preview.Values.Single()); // the view shows the option changed
+        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
+        Assert.Equal([_left], Assert.Single(room.VariantSets[0].Options[1].Hidden));
+        Assert.Empty(room.VariantSets[0].Options[0].Hidden);
+        tab.ModelTree.SelectedNode = tab.ModelTree.Model; // the sets of the block, each option with what it hides
+        Assert.Equal(["Left"], tab.Properties.Variants.Sets[0].Options[1].HiddenParts.Select(part => part.Path));
+
+        tab.ModelTree.SelectCommand.Execute(new Entity[] { copyOfLeft });
+        tab.Properties.Variants.Parts[0].Options[1].Toggle.Execute(null); // shown again
+        Assert.Empty(tab.Root.VariantSets[0].Options[1].Hidden);
+    }
+
     private async Task OpenParts(bool inRoom = false)
     {
         var oak = new Material("Oak");

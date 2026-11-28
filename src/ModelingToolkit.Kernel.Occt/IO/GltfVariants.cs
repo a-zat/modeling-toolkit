@@ -30,10 +30,29 @@ internal sealed class GltfVariants
     /// KHR_materials_variants.
     /// </summary>
     /// <param name="referenceOf">The reference that a node was read as; null for none.</param>
-    public void Read(IReadOnlyList<JsonElement> nodes, Func<int, BlockReference?> referenceOf)
+    /// <param name="parentOf">The node above a node; null for a node of the scene.</param>
+    public void Read(IReadOnlyList<JsonElement> nodes, Func<int, BlockReference?> referenceOf, Func<int, int?> parentOf)
     {
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(referenceOf);
+        ArgumentNullException.ThrowIfNull(parentOf);
+        // The part a node is, by its path from the block of a node above it, or from the model for none: the references
+        // of the nodes down to it; null for a node not under that one, or not read as a reference.
+        IReadOnlyList<Entity>? PartOf(int node, int? holder, Block block)
+        {
+            var path = new List<Entity>();
+            int? current = node;
+            for (int steps = 0; current is { } at && current != holder && steps < nodes.Count; steps++)
+            {
+                if (at < 0 || at >= nodes.Count || referenceOf(at) is not { } reference)
+                {
+                    return null;
+                }
+                path.Insert(0, reference);
+                current = parentOf(at);
+            }
+            return current == holder && path.Count > 0 && block.Entities.Contains(path[0]) ? path : null;
+        }
         for (int index = 0; index < nodes.Count; index++)
         {
             if (!nodes[index].TryGetProperty("extras", out JsonElement extras) || extras.ValueKind != JsonValueKind.Object ||
@@ -43,7 +62,8 @@ internal sealed class GltfVariants
             }
             if (reference.Block.VariantSets.Count == 0)
             {
-                reference.Block.VariantSets = SetsOf(sets, reference.Block);
+                int holder = index;
+                reference.Block.VariantSets = SetsOf(sets, reference.Block, node => PartOf(node, holder, reference.Block));
             }
             if (extras.TryGetProperty("variants", out JsonElement chosen) && chosen.ValueKind == JsonValueKind.Object)
             {
@@ -54,7 +74,7 @@ internal sealed class GltfVariants
         if (Scene() is { } scene && scene.TryGetProperty("extras", out JsonElement sceneExtras) &&
             sceneExtras.ValueKind == JsonValueKind.Object && sceneExtras.TryGetProperty("variantSets", out JsonElement rootSets))
         {
-            _document.Root.VariantSets = SetsOf(rootSets, _document.Root);
+            _document.Root.VariantSets = SetsOf(rootSets, _document.Root, node => PartOf(node, null, _document.Root));
         }
         else if (!IsOurs() && OfOtherPrograms() is { } set)
         {
@@ -71,13 +91,18 @@ internal sealed class GltfVariants
         asset.TryGetProperty("generator", out JsonElement generator) && generator.ValueKind == JsonValueKind.String &&
         generator.GetString() == Generator;
 
-    private List<VariantSet> SetsOf(JsonElement sets, Block block) =>
+    // The sets of variants of a block, the parts the options hide given by their nodes.
+    private List<VariantSet> SetsOf(JsonElement sets, Block block, Func<int, IReadOnlyList<Entity>?> partOf) =>
     [
         .. Items(sets).Where(set => Text(set, "name") is not null).Select(set => new VariantSet(Text(set, "name")!,
         [
             .. Items(set.TryGetProperty("options", out JsonElement options) ? options : default)
                 .Where(option => Text(option, "name") is not null)
-                .Select(option => new VariantOption(Text(option, "name")!, Replacements(option, block))),
+                .Select(option => new VariantOption(Text(option, "name")!, Replacements(option, block))
+                {
+                    Hidden = [.. Items(option.TryGetProperty("hidden", out JsonElement hidden) ? hidden : default)
+                        .Select(Index).OfType<int>().Select(partOf).OfType<IReadOnlyList<Entity>>()],
+                }),
         ])),
     ];
 

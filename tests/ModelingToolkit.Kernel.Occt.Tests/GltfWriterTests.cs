@@ -302,6 +302,42 @@ public sealed class GltfWriterTests : IDisposable
     }
 
     [Fact]
+    public void The_parts_that_options_hide_survive_a_round_trip_as_the_nodes_under_the_node_of_the_block()
+    {
+        var document = new Document();
+        MeshEntity Panel() => new([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new(0, 1, 2)]);
+        var door = new Block("Door") { Entities = { Panel() } };
+        var hinged = new BlockReference(door, Transform.Identity) { Name = "Hinged door" };
+        var column = new Block("Column") { Entities = { hinged, Panel() } };
+        var inColumn = new BlockReference(column, Transform.Identity) { Name = "Column" };
+        var sliding = new BlockReference(door, Transform.Translation(0, 0, 100)) { Name = "Sliding door" };
+        var wardrobe = new Block("Wardrobe")
+        {
+            Entities = { inColumn, sliding },
+            VariantSets =
+            [
+                new VariantSet("Doors",
+                [
+                    new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                    new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[inColumn, hinged]] },
+                ]),
+            ],
+        };
+        document.Blocks.AddRange([door, column, wardrobe]);
+        document.Root.Entities.Add(new BlockReference(wardrobe, Transform.Identity) { Name = "Wardrobe" });
+
+        Document copy = RoundTrip(document);
+
+        var placed = (BlockReference)copy.Root.Entities.Single(entity => entity.Name == "Wardrobe");
+        VariantSet set = Assert.Single(placed.Block.VariantSets);
+        Entity copiedSliding = placed.Block.Entities.Single(entity => entity.Name == "Sliding door");
+        var copiedColumn = (BlockReference)placed.Block.Entities.Single(entity => entity.Name == "Column");
+        Entity copiedHinged = copiedColumn.Block.Entities.Single(entity => entity.Name == "Hinged door");
+        Assert.Equal([copiedSliding], Assert.Single(set.Options[0].Hidden));
+        Assert.Equal([copiedColumn, copiedHinged], Assert.Single(set.Options[1].Hidden));
+    }
+
+    [Fact]
     public void An_option_replaces_the_material_of_its_block_when_other_materials_have_the_same_name()
     {
         var document = new Document();

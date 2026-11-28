@@ -187,9 +187,28 @@ public sealed class NativeDocumentWriter : IDocumentWriter
                     [
                         .. option.Materials.Select(pair =>
                             new[] { Find(_materials, pair.Key, "material"), Find(_materials, pair.Value, "material") }),
-                    ])),
+                    ], option.Hidden.Count == 0 ? null : [.. option.Hidden.Select(path => IndicesOf(block, path)).OfType<int[]>()])),
                 ])),
             ]);
+
+        // The path of a part from a block as indices, each among the entities of the block above; null for a part no
+        // longer there.
+        private static int[]? IndicesOf(Block block, IReadOnlyList<Entity> path)
+        {
+            var indices = new int[path.Count];
+            Block? holder = block;
+            for (int i = 0; i < path.Count; i++)
+            {
+                int index = holder?.Entities.IndexOf(path[i]) ?? -1;
+                if (index < 0)
+                {
+                    return null;
+                }
+                indices[i] = index;
+                holder = (path[i] as BlockReference)?.Block;
+            }
+            return indices;
+        }
 
         private EntityEntry ToEntry(Entity entity) =>
             ToEntryOf(entity) with

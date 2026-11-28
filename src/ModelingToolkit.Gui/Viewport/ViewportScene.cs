@@ -233,14 +233,21 @@ internal sealed class ViewportScene
     // A reference to the root, not in the document, that holds the options shown of its sets of variants.
     private BlockReference? _rootChoices;
 
+    private BlockReference RootChoices => _rootChoices ??= new BlockReference(_root, Transform.Identity);
+
     // The material shown in place of one of the entity a path ends with, by the options chosen along it and at the root.
     private Material? Shown(Material? material, IReadOnlyList<Entity> path)
     {
         material = BlockReference.Shown(material, path);
         return _root.VariantSets.Count > 0
-            ? (_rootChoices ?? new BlockReference(_root, Transform.Identity)).Replace(material)
+            ? RootChoices.Replace(material)
             : material;
     }
+
+    // Whether the options chosen along a path, and at the root, hide the part it ends with.
+    private bool IsHiddenByVariants(List<Entity> path) =>
+        BlockReference.IsHiddenByVariants(path) ||
+        _root.VariantSets.Count > 0 && RootChoices.Hides(path, 0);
 
     /// <summary>
     /// Places block references, such as the parts moved by animations, with other transformations than their own,
@@ -472,6 +479,11 @@ internal sealed class ViewportScene
                 continue;
             }
             path.Add(entity);
+            if (IsHiddenByVariants(path))
+            {
+                path.RemoveAt(path.Count - 1);
+                continue;
+            }
             switch (entity)
             {
                 case MeshEntity mesh when mesh.Triangles.Length > 0:

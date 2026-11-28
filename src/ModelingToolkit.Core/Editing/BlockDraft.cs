@@ -16,6 +16,10 @@ public sealed class BlockDraft : IDisposable
     private readonly Dictionary<Entity, Entity> _entities = new(ReferenceEqualityComparer.Instance); // copy → original
     private readonly Dictionary<Layer, Layer> _layers = new(ReferenceEqualityComparer.Instance); // copy → original
     private readonly HashSet<Animation> _savedAnimations = new(ReferenceEqualityComparer.Instance); // of the copy
+    // Of each block of the copy, its sets of variants and those of its original when they were last the same, the parts
+    // they hide each being in the copy those of its own blocks.
+    private readonly Dictionary<Block, (IReadOnlyList<VariantSet> Copy, IReadOnlyList<VariantSet> Original)> _syncedSets =
+        new(ReferenceEqualityComparer.Instance);
     private readonly Block? _into; // of a new block: where saving places it
 
     /// <summary>A draft of a block of a document, which follows the changes of the document until disposed.</summary>
@@ -49,7 +53,7 @@ public sealed class BlockDraft : IDisposable
         {
             _originals[Copy.Root] = block;
             var copies = new Dictionary<Block, Block>(ReferenceEqualityComparer.Instance) { [block] = Copy.Root };
-            Fill(block, Copy.Root, copies);
+            Fill(block, Copy.Root, copies, new Dictionary<Entity, Entity>(ReferenceEqualityComparer.Instance));
         }
         Session = new EditSession(Copy);
         document.Changed += OnDocumentChanged;
@@ -195,10 +199,6 @@ public sealed class BlockDraft : IDisposable
             {
                 commands.Add(new RenameBlockCommand(block, copy.Name, Document));
             }
-            if (!ReferenceEquals(block.VariantSets, copy.VariantSets))
-            {
-                commands.Add(new SetVariantSetsCommand("Edit variants", block, copy.VariantSets));
-            }
             var after = new List<Entity>();
             foreach ((Entity entity, Entity? source) in entities)
             {
@@ -214,6 +214,17 @@ public sealed class BlockDraft : IDisposable
                 after.Add(source);
             }
             commands.Add(new ArrangeCommand(block, after));
+        }
+        // The sets of variants changed on either side, the parts they hide being those saved.
+        foreach ((Block block, Block copy, _) in plan)
+        {
+            bool synced = _syncedSets.TryGetValue(copy, out var last) &&
+                ReferenceEquals(last.Copy, copy.VariantSets) && ReferenceEquals(last.Original, block.VariantSets);
+            if (!synced && (copy.VariantSets.Count > 0 || block.VariantSets.Count > 0))
+            {
+                commands.Add(new SetVariantSetsCommand("Edit variants", block, WithParts(copy.VariantSets,
+                    entity => made.GetValueOrDefault(entity) ?? kept.GetValueOrDefault(entity))));
+            }
         }
         if (Original is null)
         {
@@ -259,6 +270,7 @@ public sealed class BlockDraft : IDisposable
         foreach ((Block block, Block copy, _) in plan)
         {
             _originals[copy] = block;
+            _syncedSets[copy] = (copy.VariantSets, block.VariantSets);
         }
         foreach ((Layer copy, Layer layer) in newLayers)
         {
@@ -378,8 +390,9 @@ public sealed class BlockDraft : IDisposable
         a.Count == b.Count && a.All(entry => b.TryGetValue(entry.Key, out Material? other) && ReferenceEquals(other, entry.Value));
 
     // The copies of a block and of those it reaches, as the copy of the block holds them.
-    private void Fill(Block original, Block copy, Dictionary<Block, Block> copies)
+    private void Fill(Block original, Block copy, Dictionary<Block, Block> copies, Dictionary<Entity, Entity> made)
     {
+        Dictionary<Entity, Entity> madeEntities = made; // original → copy
         Block CopyOf(Block block)
         {
             if (!copies.TryGetValue(block, out Block? made))
@@ -388,19 +401,58 @@ public sealed class BlockDraft : IDisposable
                 copies[block] = made;
                 _originals[made] = block;
                 Copy.Blocks.Add(made);
-                Fill(block, made, copies);
+                Fill(block, made, copies, madeEntities);
             }
             return made;
         }
         Layer? LayerOf(Layer? layer) => layer is null ? null
             : _layers.FirstOrDefault(pair => ReferenceEquals(pair.Value, layer)).Key;
-        copy.VariantSets = original.VariantSets;
         foreach (Entity entity in original.Entities)
         {
-            Entity made = Made(entity, CopyOf, LayerOf);
-            copy.Entities.Add(made);
-            _entities[made] = entity;
+            Entity entityCopy = Made(entity, CopyOf, LayerOf);
+            copy.Entities.Add(entityCopy);
+            _entities[entityCopy] = entity;
+            madeEntities[entity] = entityCopy;
         }
+        // The blocks it holds are filled by now: the parts the variants hide are their copies.
+        copy.VariantSets = WithParts(original.VariantSets, madeEntities.GetValueOrDefault);
+        _syncedSets[copy] = (copy.VariantSets, original.VariantSets);
+    }
+
+    // Sets of variants with the parts they hide given by a map, those it has nothing for left out; the same sets when
+    // they hide nothing.
+    private static IReadOnlyList<VariantSet> WithParts(IReadOnlyList<VariantSet> sets, Func<Entity, Entity?> map)
+    {
+        if (!sets.Any(set => set.Options.Any(option => option.Hidden.Count > 0)))
+        {
+            return sets;
+        }
+        IReadOnlyList<Entity>? Mapped(IReadOnlyList<Entity> path)
+        {
+            var parts = new List<Entity>(path.Count);
+            foreach (Entity entity in path)
+            {
+                if (map(entity) is not { } part)
+                {
+                    return null;
+                }
+                parts.Add(part);
+            }
+            return parts;
+        }
+        return
+        [
+            .. sets.Select(set => set with
+            {
+                Options =
+                [
+                    .. set.Options.Select(option => option.Hidden.Count == 0 ? option : option with
+                    {
+                        Hidden = [.. option.Hidden.Select(Mapped).OfType<IReadOnlyList<Entity>>()],
+                    }),
+                ],
+            }),
+        ];
     }
 
     // An entity like another, with the blocks it references and its layer given by the maps.

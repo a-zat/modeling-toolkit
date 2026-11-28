@@ -148,4 +148,79 @@ public sealed class VariantTests
         session.Undo();
         Assert.Equal(["Covering"], _armchair.VariantSets.Select(set => set.Name));
     }
+
+    [Fact]
+    public void An_option_hides_parts_of_the_block_by_their_path_from_it_and_the_reference_that_chose_it_shows_it()
+    {
+        // A wardrobe: a column holding a door, and a sliding door in the wardrobe itself.
+        var door = new Block("Door");
+        door.Entities.Add(new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]));
+        var column = new Block("Column");
+        var hinged = new BlockReference(door, Transform.Identity);
+        column.Entities.Add(hinged);
+        var wardrobe = new Block("Wardrobe");
+        var inColumn = new BlockReference(column, Transform.Identity);
+        var sliding = new BlockReference(door, Transform.Translation(0, 0, 100));
+        wardrobe.Entities.Add(inColumn);
+        wardrobe.Entities.Add(sliding);
+        _document.Blocks.AddRange([door, column, wardrobe]);
+        wardrobe.VariantSets =
+        [
+            new VariantSet("Doors",
+            [
+                new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[inColumn, hinged]] },
+            ]),
+        ];
+        var first = new BlockReference(wardrobe, Transform.Identity);
+        var other = new BlockReference(wardrobe, Transform.Identity)
+        {
+            Variants = new Dictionary<string, string> { ["Doors"] = "Sliding" },
+        };
+        Entity panel = door.Entities[0];
+
+        Assert.True(BlockReference.IsHiddenByVariants([first, sliding]));
+        Assert.True(BlockReference.IsHiddenByVariants([first, sliding, panel])); // what it holds goes with it
+        Assert.False(BlockReference.IsHiddenByVariants([first, inColumn, hinged, panel]));
+        Assert.False(BlockReference.IsHiddenByVariants([other, sliding, panel]));
+        Assert.True(BlockReference.IsHiddenByVariants([other, inColumn, hinged, panel]));
+        Assert.False(BlockReference.IsHiddenByVariants([other, inColumn])); // the column stays
+        // The door placed elsewhere, not through the column of the wardrobe, is not hidden.
+        Assert.False(BlockReference.IsHiddenByVariants([new BlockReference(column, Transform.Identity), hinged, panel]));
+    }
+
+    [Fact]
+    public void A_block_draft_hides_its_own_copies_of_the_parts_and_saves_the_parts_it_hides_as_those_of_the_block()
+    {
+        var door = new Block("Door");
+        door.Entities.Add(new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]));
+        var hinged = new BlockReference(door, Transform.Identity);
+        _armchair.Entities.Add(hinged);
+        _document.Blocks.Add(door);
+        _armchair.VariantSets =
+        [
+            new VariantSet("Doors", [VariantOption.AsItIs("Hinged"),
+                new VariantOption("Open", new Dictionary<Material, Material>()) { Hidden = [[hinged]] }]),
+        ];
+        var session = new EditSession(_document);
+        using var draft = new BlockDraft(_document, _armchair);
+        Block copy = draft.Copy.Root;
+        Entity hingedCopy = copy.Entities.Single(entity => entity is BlockReference);
+        Assert.Same(hingedCopy, Assert.Single(copy.VariantSets[0].Options[1].Hidden)[0]);
+
+        // A sliding door added in the copy, hidden by the first option.
+        var slidingCopy = new BlockReference(copy.Entities.OfType<BlockReference>().First().Block, Transform.Translation(0, 0, 50));
+        draft.Session.Execute(new AddEntityCommand("Add", copy, slidingCopy));
+        VariantSet set = copy.VariantSets[0];
+        draft.Session.Execute(new SetVariantSetsCommand("Hide", copy,
+            [set with { Options = [set.Options[0] with { Hidden = [[slidingCopy]] }, set.Options[1]] }]));
+        draft.Save(session);
+
+        VariantSet saved = _armchair.VariantSets[0];
+        BlockReference sliding = _armchair.Entities.OfType<BlockReference>().Single(reference => !ReferenceEquals(reference, hinged));
+        Assert.Same(sliding, Assert.Single(saved.Options[0].Hidden)[0]);
+        Assert.Same(hinged, Assert.Single(saved.Options[1].Hidden)[0]);
+        session.Undo();
+        Assert.Empty(_armchair.VariantSets[0].Options[0].Hidden);
+    }
 }

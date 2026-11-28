@@ -259,6 +259,41 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
     }
 
     [Fact]
+    public void EachWardrobeShowsTheDoorsItsOptionShowsAndTheModelTheOptionPreviewedAtItsRoot()
+    {
+        MeshEntity hinged = Square();
+        MeshEntity sliding = Square();
+        var wardrobe = new Block("Wardrobe")
+        {
+            Entities = { hinged, sliding },
+            VariantSets = [new VariantSet("Doors",
+            [
+                new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[hinged]] },
+            ])],
+        };
+        var document = new Document();
+        document.Blocks.Add(wardrobe);
+        var left = new BlockReference(wardrobe, Transform.Identity);
+        var right = new BlockReference(wardrobe, Transform.Translation(1000, 0, 0))
+        {
+            Variants = new Dictionary<string, string> { ["Doors"] = "Sliding" },
+        };
+        document.Root.Entities.Add(left);
+        document.Root.Entities.Add(right);
+        (ViewportScene scene, RecordingViewer viewer) = Show(document);
+
+        Assert.Equal([[left, hinged], [right, sliding]], viewer.Instances.Keys.Order().Select(scene.PathOfShown));
+
+        // The block at the root, as in its tab: the option previewed.
+        (ViewportScene blockScene, RecordingViewer blockViewer) = Show(document, wardrobe);
+        Assert.Equal([[hinged]], blockViewer.Instances.Keys.Select(blockScene.PathOfShown));
+        blockScene.SetRootVariants(new Dictionary<string, string> { ["Doors"] = "Sliding" });
+        blockScene.Update();
+        Assert.Equal([[sliding]], blockViewer.Instances.Keys.Select(blockScene.PathOfShown));
+    }
+
+    [Fact]
     public void TheSelectionIsShownWithTheInstancesThatRemain()
     {
         var wheel = new Block("Wheel") { Entities = { Square(), Square() } };
@@ -372,9 +407,9 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
     private static MeshEntity Box(double a, double b, double bottom, double top) =>
         new([new(a, a, bottom), new(b, a, bottom), new(b, b, bottom), new(a, b, top)], [new(0, 1, 2), new(0, 2, 3)]);
 
-    private static (ViewportScene Scene, RecordingViewer Viewer) Show(Document document)
+    private static (ViewportScene Scene, RecordingViewer Viewer) Show(Document document, Block? root = null)
     {
-        var scene = ViewportScene.Of(document.Root);
+        var scene = ViewportScene.Of(root ?? document.Root);
         var viewer = new RecordingViewer();
         scene.ShowIn(viewer, scene.Textures.Select(_ => (TextureImage?)null).ToArray());
         viewer.Forget();

@@ -127,7 +127,7 @@ public sealed class NativeFormatTests : IDisposable
         using Stream stream = archive.GetEntry("manifest.json")!.Open();
         using JsonDocument manifest = JsonDocument.Parse(stream);
         Assert.Equal("modeling-toolkit", manifest.RootElement.GetProperty("format").GetString());
-        Assert.Equal(8, manifest.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal(9, manifest.RootElement.GetProperty("version").GetInt32());
         Assert.Equal("mm", manifest.RootElement.GetProperty("units").GetString());
     }
 
@@ -271,6 +271,41 @@ public sealed class NativeFormatTests : IDisposable
         var references = copy.Root.Entities.OfType<BlockReference>().ToList();
         Assert.Equal("Velvet", references[0].Variants["Covering"]);
         Assert.Empty(references[1].Variants);
+    }
+
+    [Fact]
+    public void The_parts_that_options_hide_survive_a_round_trip_by_their_paths_from_the_block()
+    {
+        var document = new Document();
+        var door = new Block("Door") { Entities = { new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]) } };
+        var hinged = new BlockReference(door, Transform.Identity);
+        var column = new Block("Column") { Entities = { hinged } };
+        var inColumn = new BlockReference(column, Transform.Identity);
+        var sliding = new BlockReference(door, Transform.Translation(0, 0, 100));
+        var wardrobe = new Block("Wardrobe")
+        {
+            Entities = { inColumn, sliding },
+            VariantSets =
+            [
+                new VariantSet("Doors",
+                [
+                    new VariantOption("Hinged", new Dictionary<Material, Material>()) { Hidden = [[sliding]] },
+                    new VariantOption("Sliding", new Dictionary<Material, Material>()) { Hidden = [[inColumn, hinged]] },
+                ]),
+            ],
+        };
+        document.Blocks.AddRange([door, column, wardrobe]);
+        document.Root.Entities.Add(new BlockReference(wardrobe, Transform.Identity));
+        string path = PathOf("hidden-parts.mtk");
+
+        _writer.Write(document, path);
+        Document copy = _reader.Read(path, []);
+
+        Block copied = copy.Blocks.Single(block => block.Name == "Wardrobe");
+        VariantSet set = Assert.Single(copied.VariantSets);
+        Assert.Equal([copied.Entities[1]], Assert.Single(set.Options[0].Hidden));
+        var copiedColumn = (BlockReference)copied.Entities[0];
+        Assert.Equal([copiedColumn, copiedColumn.Block.Entities[0]], Assert.Single(set.Options[1].Hidden));
     }
 
     [Fact]
@@ -418,7 +453,7 @@ public sealed class NativeFormatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(9)] // newer than this reader
+    [InlineData(10)] // newer than this reader
     [InlineData(0)]
     [InlineData(-1)]
     public void Versions_that_this_reader_does_not_know_are_rejected(int version)

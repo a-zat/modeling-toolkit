@@ -150,7 +150,7 @@ public sealed class GltfWriter : IDocumentWriter
         {
             // The entities of the model space are the nodes of the scene, which takes the name of the model: no node
             // wraps them to carry it.
-            JsonArray roots = Children(document.Root);
+            JsonArray roots = Children(document.Root, out Dictionary<Entity, int> rootNodes);
             WriteAttachments();
             JsonArray animations = Animations();
 
@@ -171,7 +171,7 @@ public sealed class GltfWriter : IDocumentWriter
                 {
                     scene["extras"] = sceneExtras = [];
                 }
-                sceneExtras["variantSets"] = VariantSets(document.Root);
+                sceneExtras["variantSets"] = VariantSets(document.Root, rootNodes);
             }
             JsonObject? variants = MaterialVariants();
             var json = new JsonObject
@@ -228,8 +228,10 @@ public sealed class GltfWriter : IDocumentWriter
         }
 
         // The nodes of the entities of a block, placed anew for each reference that reaches it.
-        private JsonArray Children(Block block)
+        // The nodes of the entities of a block, each entity with the node written for it.
+        private JsonArray Children(Block block, out Dictionary<Entity, int> nodes)
         {
+            nodes = new Dictionary<Entity, int>(ReferenceEqualityComparer.Instance);
             var children = new JsonArray();
             foreach (Entity entity in block.Entities)
             {
@@ -246,6 +248,7 @@ public sealed class GltfWriter : IDocumentWriter
                 if (node is { } index)
                 {
                     children.Add(index);
+                    nodes[entity] = index;
                 }
             }
             return children;
@@ -384,47 +387,79 @@ public sealed class GltfWriter : IDocumentWriter
                     transform.M03, transform.M13, transform.M23, 1);
             }
             MarkExtras(node, reference);
-            if (reference.Block.VariantSets.Count > 0)
-            {
-                if (node["extras"] is not JsonObject extras)
-                {
-                    node["extras"] = extras = [];
-                }
-                extras["variantSets"] = VariantSets(reference.Block);
-                if (reference.Variants.Count > 0)
-                {
-                    extras["variants"] = new JsonObject(reference.Variants.Order()
-                        .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value)));
-                }
-            }
             int index = AddNode(node);
             if (!_referenceNodes.TryGetValue(reference, out List<int>? nodes))
             {
                 _referenceNodes[reference] = nodes = [];
             }
             nodes.Add(index);
-            JsonArray children = meshOnly ? [] : Children(reference.Block);
+            Dictionary<Entity, int> childNodes = [];
+            JsonArray children = meshOnly ? [] : Children(reference.Block, out childNodes);
             if (children.Count > 0)
             {
                 node["children"] = children;
+                _childNodes[index] = childNodes;
+            }
+            // The variants after the nodes of the block, as the parts the options hide are given by their nodes.
+            if (reference.Block.VariantSets.Count > 0)
+            {
+                if (node["extras"] is not JsonObject extras)
+                {
+                    node["extras"] = extras = [];
+                }
+                extras["variantSets"] = VariantSets(reference.Block, childNodes);
+                if (reference.Variants.Count > 0)
+                {
+                    extras["variants"] = new JsonObject(reference.Variants.Order()
+                        .Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value)));
+                }
             }
             return index;
         }
 
-        // The sets of variants of a block, each material replaced as its index and that of its replacement.
-        private JsonArray VariantSets(Block block) =>
+        // The nodes of the entities of the block of each node of a reference that has some.
+        private readonly Dictionary<int, Dictionary<Entity, int>> _childNodes = [];
+
+        // The sets of variants of a block, each material replaced as its index and that of its replacement, each part
+        // hidden as its node under the node of the block, whose children are given.
+        private JsonArray VariantSets(Block block, Dictionary<Entity, int> children) =>
         [
             .. block.VariantSets.Select(set => (JsonNode)new JsonObject
             {
                 ["name"] = set.Name,
-                ["options"] = new JsonArray([.. set.Options.Select(option => (JsonNode)new JsonObject
+                ["options"] = new JsonArray([.. set.Options.Select(option =>
                 {
-                    ["name"] = option.Name,
-                    ["materials"] = new JsonArray([.. option.Materials.Select(pair =>
-                        (JsonNode)Array(MaterialOf(pair.Key), MaterialOf(pair.Value)))]),
+                    var entry = new JsonObject
+                    {
+                        ["name"] = option.Name,
+                        ["materials"] = new JsonArray([.. option.Materials.Select(pair =>
+                            (JsonNode)Array(MaterialOf(pair.Key), MaterialOf(pair.Value)))]),
+                    };
+                    int[] hidden = [.. option.Hidden.Select(path => NodeOf(path, children)).OfType<int>()];
+                    if (hidden.Length > 0)
+                    {
+                        entry["hidden"] = new JsonArray([.. hidden.Select(node => (JsonNode)node)]);
+                    }
+                    return (JsonNode)entry;
                 })]),
             }),
         ];
+
+        // The node of a part by its path from the block whose entities have the nodes given; null for one not written.
+        private int? NodeOf(IReadOnlyList<Entity> path, Dictionary<Entity, int> children)
+        {
+            int? node = null;
+            foreach (Entity entity in path)
+            {
+                if (node is { } above && !_childNodes.TryGetValue(above, out children!) ||
+                    !children.TryGetValue(entity, out int found))
+                {
+                    return null;
+                }
+                node = found;
+            }
+            return node;
+        }
 
         // KHR_materials_variants: each option of each set of the blocks a variant of the file, named "set: option";
         // each primitive of the meshes the blocks reach, maps the variants that replace its material. Null without

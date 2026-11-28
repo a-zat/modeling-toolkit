@@ -14,12 +14,37 @@ public sealed record VariantSet(string Name, IReadOnlyList<VariantOption> Option
 
 /// <summary>
 /// An option of a <see cref="VariantSet"/>: the materials of the block, and of the blocks it places, that it shows
-/// replaced by others.
+/// replaced by others, and the parts of the block that it does not show, such as the doors of a wardrobe that another
+/// option replaces with sliding ones.
 /// </summary>
 /// <param name="Name">Unique among the options of the set: the references choose by it.</param>
 /// <param name="Materials">Each material replaced, with the one shown in its place.</param>
 public sealed record VariantOption(string Name, IReadOnlyDictionary<Material, Material> Materials)
 {
+    /// <summary>
+    /// The parts of the block that the option does not show, each by its path from the block: an entity of the block,
+    /// then one of the block it places, and so on.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<Entity>> Hidden { get; init; } = [];
+
+    /// <summary>
+    /// Whether the option hides the part a path ends with, the path starting at an index of it: a part hidden, or one of
+    /// what a part hidden holds.
+    /// </summary>
+    public bool Hides(IReadOnlyList<Entity> path, int start)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        foreach (IReadOnlyList<Entity> part in Hidden)
+        {
+            if (part.Count > 0 && part.Count <= path.Count - start &&
+                Enumerable.Range(0, part.Count).All(k => ReferenceEquals(part[k], path[start + k])))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>An option that replaces nothing, which shows the block as it is.</summary>
     public static VariantOption AsItIs(string name) => new(name, new Dictionary<Material, Material>());
 

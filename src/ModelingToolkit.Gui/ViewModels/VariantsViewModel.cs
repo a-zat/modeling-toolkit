@@ -51,6 +51,62 @@ public sealed partial class VariantsViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyDictionary<string, string> Preview { get; private set; } = new Dictionary<string, string>();
 
+    /// <summary>
+    /// The options that show the parts selected in the tab of a block, for each set of the block: unticked, an option
+    /// hides them.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<VariantPartsRow> Parts { get; private set; } = [];
+
+    /// <summary>Whether the parts selected in the tab of a block show the options that show them.</summary>
+    [ObservableProperty]
+    public partial bool HasParts { get; private set; }
+
+    /// <summary>
+    /// The options of the sets of variants of the block of a tab that show parts of it, selected there, each by its
+    /// path from the block.
+    /// </summary>
+    public void ShowParts(Document document, IReadOnlyList<IReadOnlyList<Entity>> paths, Func<IEditCommand, bool> edit)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(paths);
+        Block block = document.Root;
+        _document = document;
+        _block = block;
+        _edit = edit;
+        Parts = [.. block.VariantSets.Select((set, s) => new VariantPartsRow(set.Name, [.. set.Options.Select((option, o) =>
+        {
+            int hiding = paths.Count(path => option.Hides(path, 0));
+            return new PartShownChoice(option.Name, hiding == 0 ? true : hiding == paths.Count ? false : null,
+                new RelayCommand(() => SetShown(s, o, paths, shown: hiding > 0)));
+        })]))];
+        HasParts = Parts.Count > 0 && paths.Count > 0;
+    }
+
+    /// <summary>Shows no parts.</summary>
+    public void ClearParts()
+    {
+        Parts = [];
+        HasParts = false;
+    }
+
+    // Shows parts in an option, or hides them there.
+    internal void SetShown(int set, int option, IReadOnlyList<IReadOnlyList<Entity>> paths, bool shown)
+    {
+        VariantSet old = _block!.VariantSets[set];
+        VariantOption before = old.Options[option];
+        IReadOnlyList<IReadOnlyList<Entity>> hidden = shown
+            ? [.. before.Hidden.Where(part => !paths.Any(path => part.Count <= path.Count && part.SequenceEqual(path.Take(part.Count))))]
+            : [.. before.Hidden, .. paths.Where(path => !before.Hides(path, 0))];
+        if (Change(shown ? "Show in variant" : "Hide in variant", Replaced(set, old with
+            {
+                Options = [.. old.Options.Select((each, index) => index == option ? each with { Hidden = hidden } : each)],
+            })))
+        {
+            PreviewOption(set, before.Name);
+        }
+    }
+
     /// <summary>Shows nothing.</summary>
     public void Clear()
     {
@@ -285,6 +341,15 @@ public sealed partial class VariantsViewModel : ObservableObject
     }
 }
 
+/// <summary>A part that an option hides, by its path from the block, with the command that shows it again.</summary>
+public sealed record HiddenPartRow(string Path, ICommand Show);
+
+/// <summary>The options of a set of variants that show the parts selected.</summary>
+public sealed record VariantPartsRow(string Set, IReadOnlyList<PartShownChoice> Options);
+
+/// <summary>An option, whether it shows the parts selected, null for some of them, and the command that turns it.</summary>
+public sealed record PartShownChoice(string Option, bool? IsShown, ICommand Toggle);
+
 /// <summary>The option a component shows of a set of variants, with the others to choose from.</summary>
 public sealed record VariantChoiceRow(string Set, string Chosen, IReadOnlyList<MenuChoice> Options);
 
@@ -364,6 +429,12 @@ public sealed partial class VariantOptionRow : ObservableObject
                 }),
             ], new RelayCommand(() => owner.Replace(set, index, pair.Key, null)))),
         ];
+        HiddenParts =
+        [
+            .. option.Hidden.Select(path => new HiddenPartRow(
+                string.Join(" › ", path.Select(entity => entity.Name ?? (entity as BlockReference)?.Block.Name ?? "Part")),
+                new RelayCommand(() => owner.SetShown(set, index, [path], shown: true)))),
+        ];
         ToReplace =
         [
             .. used.Where(material => !option.Materials.ContainsKey(material)).Select(material =>
@@ -398,6 +469,9 @@ public sealed partial class VariantOptionRow : ObservableObject
     public partial bool IsPreviewed { get; set; }
 
     public IReadOnlyList<ReplacementRow> Replacements { get; }
+
+    /// <summary>The parts of the block this option hides.</summary>
+    public IReadOnlyList<HiddenPartRow> HiddenParts { get; }
 
     /// <summary>The materials of the block this option does not replace yet, to replace one.</summary>
     public IReadOnlyList<MenuChoice> ToReplace { get; }

@@ -203,6 +203,34 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </StackPanel>
+            <!-- The parts selected in the tab of a block: the options of each set of variants that show them. -->
+            <StackPanel Spacing="8" IsVisible="{Binding Variants.HasParts}">
+              <Border Height="1" Background="{DynamicResource Mtk.Separator}" />
+              <TextBlock Classes="label" Text="SHOWN IN VARIANTS" />
+              <ItemsControl ItemsSource="{Binding Variants.Parts}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:VariantPartsRow">
+                    <StackPanel Spacing="2" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding Set}" Classes="secondary" FontSize="12" />
+                      <ItemsControl ItemsSource="{Binding Options}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel ItemSpacing="10" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate DataType="vm:PartShownChoice">
+                            <CheckBox FontSize="12" Content="{Binding Option}" IsThreeState="False"
+                                      IsChecked="{Binding IsShown, Mode=OneWay}" Command="{Binding Toggle}"
+                                      ToolTip.Tip="Whether this option shows what is selected" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
             <!-- The sets of variants of the block of a tab: each option replaces materials of the block; the eye
                  shows an option in the view of the tab. -->
             <StackPanel Spacing="8" IsVisible="{Binding Variants.IsEditing}">
@@ -263,6 +291,22 @@
                                   <PathIcon Width="12" Height="12" Data="{StaticResource Icon.Dismiss}" />
                                 </Button>
                               </Grid>
+                              <ItemsControl ItemsSource="{Binding HiddenParts}" Margin="28,0,0,0">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate DataType="vm:HiddenPartRow">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" Margin="0,2">
+                                      <PathIcon Width="14" Height="14" Data="{StaticResource Icon.EyeOff}"
+                                                Foreground="{DynamicResource Mtk.ForegroundSecondary}" />
+                                      <TextBlock Grid.Column="1" Text="{Binding Path}" FontSize="11" VerticalAlignment="Center"
+                                                 TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
+                                      <Button Grid.Column="2" Classes="tool" Width="22" Height="22" Command="{Binding Show}"
+                                              ToolTip.Tip="Show it in this option">
+                                        <PathIcon Width="10" Height="10" Data="{StaticResource Icon.Dismiss}" />
+                                      </Button>
+                                    </Grid>
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
                               <ItemsControl ItemsSource="{Binding Replacements}" Margin="28,0,0,0">
                                 <ItemsControl.ItemTemplate>
                                   <DataTemplate DataType="vm:ReplacementRow">
