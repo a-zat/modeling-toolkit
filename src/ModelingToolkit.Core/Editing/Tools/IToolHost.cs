@@ -28,10 +28,10 @@ public interface IToolHost
     void ShowPreview(ToolPreview preview);
 
     /// <summary>
-    /// Shows a reference placed otherwise than it is, by a transform in the coordinates of its block, as a tool would
-    /// place it; null shows it as it is again.
+    /// Shows references placed otherwise than they are, each by a transform in the coordinates of its block, as a tool
+    /// would place them, in place of those shown so before; none shows them all as they are again.
     /// </summary>
-    void PreviewPlacement(BlockReference reference, Transform? transform);
+    void PreviewPlacements(IReadOnlyDictionary<BlockReference, Transform> placements);
 
     /// <summary>Tells the user that an edit was refused, and why.</summary>
     void Report(string message);

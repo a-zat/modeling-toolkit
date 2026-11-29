@@ -916,9 +916,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             owner.ShowOverlay();
         }
 
-        public void PreviewPlacement(BlockReference reference, Transform? transform)
+        public void PreviewPlacements(IReadOnlyDictionary<BlockReference, Transform> placements)
         {
-            owner._toolPose = transform is null ? null : (reference, transform);
+            owner._toolPose = placements;
             owner.UpdatePose();
         }
 
@@ -927,7 +927,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         public void Open(BlockReference reference) => owner._shell.Open(reference.Block, owner.TrailTo([reference]));
     }
 
-    private (BlockReference Reference, Transform Transform)? _toolPose; // as a tool shows it while moving it
+    // The references as a tool shows them while moving them.
+    private IReadOnlyDictionary<BlockReference, Transform> _toolPose = new Dictionary<BlockReference, Transform>();
 
     /// <summary>
     /// The block references the 3D view shows placed otherwise than by their transformation: as the animations play,
@@ -938,23 +939,23 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
     /// <summary>The reference a tool moves with the pointer, which the pointer looks through; null for none.</summary>
     [ObservableProperty]
-    public partial BlockReference? MovingReference { get; private set; }
+    public partial IReadOnlyList<BlockReference> MovingReferences { get; private set; } = [];
 
     private void UpdatePose()
     {
-        MovingReference = _toolPose?.Reference;
-        if (_toolPose is not { } moved)
+        MovingReferences = [.. _toolPose.Keys];
+        if (_toolPose.Count == 0)
         {
             Pose = Animations.Pose;
             return;
         }
-        var pose = new Dictionary<BlockReference, Transform>(Animations.Pose, ReferenceEqualityComparer.Instance)
+        var pose = new Dictionary<BlockReference, Transform>(Animations.Pose, ReferenceEqualityComparer.Instance);
+        foreach ((BlockReference moved, Transform transform) in _toolPose)
         {
-            [moved.Reference] = moved.Transform,
-        };
+            pose[moved] = transform;
+        }
         Pose = pose;
     }
-
     /// <summary>Opens the block of the component of a node of the outline, in a workspace of its own.</summary>
     [RelayCommand]
     private void OpenNode(ModelNodeViewModel? node)

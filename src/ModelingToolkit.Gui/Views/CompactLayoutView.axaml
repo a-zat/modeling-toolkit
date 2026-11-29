@@ -25,7 +25,7 @@
                              Eye="{Binding ViewEye, Mode=OneWayToSource}"
                              Pose="{Binding Pose}"
                              RootVariants="{Binding Properties.Variants.Preview}"
-                             MovingReference="{Binding MovingReference}"
+                             MovingReferences="{Binding MovingReferences}"
                              GrabbablePath="{Binding GrabbablePath}"
                              Handles="{Binding Handles}"
                              IsWalking="{Binding IsWalking}" IsPlacingWalk="{Binding IsPlacingWalk}" WalkStart="{Binding WalkStart}"

@@ -146,9 +146,10 @@ public sealed class SelectToolTests
         {
         }
 
-        public void PreviewPlacement(BlockReference reference, Transform? transform)
-        {
-        }
+        public IReadOnlyDictionary<BlockReference, Transform> Placements { get; private set; } =
+            new Dictionary<BlockReference, Transform>();
+
+        public void PreviewPlacements(IReadOnlyDictionary<BlockReference, Transform> placements) => Placements = placements;
 
         public List<string> Reports { get; } = [];
 

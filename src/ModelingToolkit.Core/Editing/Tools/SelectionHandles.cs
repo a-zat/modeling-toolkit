@@ -52,22 +52,44 @@ public sealed class SelectionHandles
 
     /// <param name="placement">The placement in the model of the block that has the entity.</param>
     public SelectionHandles(Entity entity, Transform placement)
+        : this(entity, placement, FrameOf(entity ?? throw new ArgumentNullException(nameof(entity)), placement))
     {
-        ArgumentNullException.ThrowIfNull(entity);
+    }
+
+    /// <summary>
+    /// The handles of several entities of a block together: the box that holds them all, along the axes of the block;
+    /// of one alone, its own box, turned with it. <see cref="Entity"/> is the last one.
+    /// </summary>
+    /// <param name="placement">The placement in the model of the block that has the entities.</param>
+    /// <exception cref="ArgumentException">There is no entity.</exception>
+    public static SelectionHandles Of(IReadOnlyList<Entity> entities, Transform placement)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        ArgumentNullException.ThrowIfNull(placement);
+        if (entities.Count == 0)
+        {
+            throw new ArgumentException("There is no entity to hold.", nameof(entities));
+        }
+        if (entities.Count == 1)
+        {
+            return new SelectionHandles(entities[0], placement);
+        }
+        BoundingBox box = entities.Aggregate(BoundingBox.Empty, (all, entity) => all.Union(entity.GetBoundingBox()));
+        return new SelectionHandles(entities[^1], placement, (box, placement));
+    }
+
+    // The box of an entity in its own coordinates, that of the block of a reference, and the frame that places it.
+    private static (BoundingBox Box, Transform Frame) FrameOf(Entity entity, Transform placement) =>
+        entity is BlockReference reference
+            ? (reference.Block.GetBoundingBox(), placement * reference.Transform)
+            : (entity.GetBoundingBox(), placement);
+
+    private SelectionHandles(Entity entity, Transform placement, (BoundingBox Box, Transform Frame) framed)
+    {
         ArgumentNullException.ThrowIfNull(placement);
         Entity = entity;
         Placement = placement;
-        BoundingBox box;
-        Transform frame = placement;
-        if (entity is BlockReference reference)
-        {
-            box = reference.Block.GetBoundingBox();
-            frame = placement * reference.Transform;
-        }
-        else
-        {
-            box = entity.GetBoundingBox();
-        }
+        (BoundingBox box, Transform frame) = framed;
         IsEmpty = box.IsEmpty;
         _corners = IsEmpty ? [] : [.. Enumerable.Range(0, 8).Select(i => frame.Apply(new Point3d(
             (i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z)))];

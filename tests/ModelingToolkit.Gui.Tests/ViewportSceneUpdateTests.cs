@@ -415,10 +415,10 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
         document.Root.Entities.Add(new BlockReference(wheel, Transform.Translation(500, 0, 0)));
         (ViewportScene scene, RecordingViewer viewer) = Show(document);
 
-        scene.ShowUnpickableIn(viewer, moved);
+        scene.ShowUnpickableIn(viewer, [moved]);
         Assert.Equal([1], viewer.Unpickable); // its own instance, not the other placement of its block
 
-        scene.ShowUnpickableIn(viewer, null);
+        scene.ShowUnpickableIn(viewer, []);
         Assert.Empty(viewer.Unpickable);
     }
 

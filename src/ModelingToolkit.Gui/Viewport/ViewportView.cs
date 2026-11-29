@@ -98,13 +98,13 @@ public sealed class ViewportView : Border, IViewCamera
     /// The reference that a tool moves with the pointer: what it places is not found under the pointer, which finds the
     /// points behind it to move it to; null for none.
     /// </summary>
-    public static readonly StyledProperty<BlockReference?> MovingReferenceProperty =
-        AvaloniaProperty.Register<ViewportView, BlockReference?>(nameof(MovingReference));
+    public static readonly StyledProperty<IReadOnlyList<BlockReference>> MovingReferencesProperty =
+        AvaloniaProperty.Register<ViewportView, IReadOnlyList<BlockReference>>(nameof(MovingReferences), []);
 
-    public BlockReference? MovingReference
+    public IReadOnlyList<BlockReference> MovingReferences
     {
-        get => GetValue(MovingReferenceProperty);
-        set => SetValue(MovingReferenceProperty, value);
+        get => GetValue(MovingReferencesProperty);
+        set => SetValue(MovingReferencesProperty, value);
     }
 
     /// <summary>
@@ -609,11 +609,11 @@ public sealed class ViewportView : Border, IViewCamera
         {
             Keep(!IsVisible);
         }
-        else if (change.Property == MovingReferenceProperty && _shownScene is { } moved)
+        else if (change.Property == MovingReferencesProperty && _shownScene is { } moved)
         {
             Send(viewer =>
             {
-                moved.ShowUnpickableIn(viewer, MovingReference);
+                moved.ShowUnpickableIn(viewer, MovingReferences);
                 return false;
             });
         }
@@ -1441,7 +1441,7 @@ public sealed class ViewportView : Border, IViewCamera
         {
             scene.Update();
             scene.ShowSelectionIn(viewer, Selection);
-            scene.ShowUnpickableIn(viewer, MovingReference); // the instances may be new
+            scene.ShowUnpickableIn(viewer, MovingReferences); // the instances may be new
             // The instances changed or removed lost their highlighted elements.
             scene.ShowElementsIn(viewer, HighlightedElements);
             return true;

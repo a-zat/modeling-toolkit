@@ -163,9 +163,10 @@ public sealed class LineToolTests
 
         public void ShowPreview(ToolPreview preview) => Preview = preview;
 
-        public void PreviewPlacement(BlockReference reference, Transform? transform)
-        {
-        }
+        public IReadOnlyDictionary<BlockReference, Transform> Placements { get; private set; } =
+            new Dictionary<BlockReference, Transform>();
+
+        public void PreviewPlacements(IReadOnlyDictionary<BlockReference, Transform> placements) => Placements = placements;
 
         public void Report(string message) => Reports.Add(message);
     }

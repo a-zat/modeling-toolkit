@@ -47,7 +47,9 @@ public sealed class ScaleTool(IGeometryKernel kernel) : TransformTool(kernel)
             {
                 return;
             }
-            (_frame, _box) = BoxOf(Target!);
+            (_frame, _box) = Targets.Count == 1
+                ? BoxOf(Target!)
+                : (Transform.Identity, Targets.Aggregate(BoundingBox.Empty, (all, entity) => all.Union(entity.GetBoundingBox())));
             if (_box.IsEmpty || Taken(_frame.Inverse().Apply(point.Point)) is not { } taken)
             {
                 Host.Report("Click a corner of the box of the selection, or the middle of one of its faces or edges.");

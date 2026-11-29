@@ -72,6 +72,32 @@ public sealed class MoveToolTests
         Assert.Equal(1, _host.Session.UndoCount());
     }
 
+    [Fact]
+    public void Several_selected_move_together_as_one_step_and_show_where_they_go()
+    {
+        var block = new Block("Chair");
+        block.Entities.Add(new BrepEntity(_kernel, _kernel.MakeBox(10, 10, 10)));
+        _document.Blocks.Add(block);
+        var first = new BlockReference(block, Transform.Identity);
+        var second = new BlockReference(block, Transform.Translation(100, 0, 0));
+        var box = new BrepEntity(_kernel, _kernel.Place(_kernel.MakeBox(10, 10, 10), Transform.Translation(200, 0, 0)));
+        _document.Root.Entities.Add(first);
+        _document.Root.Entities.Add(second);
+        _document.Root.Entities.Add(box);
+        _host.Entities.Select([[first], [box], [second]], add: false);
+
+        _tool.Click(Ground(0, 0));
+        _tool.Hover(Ground(0, 500));
+        Assert.Equal([first, second], _host.Placements.Keys.OrderBy(reference => reference == second));
+        _tool.Click(Ground(0, 500));
+
+        Assert.Equal(new Point3d(0, 500, 0), first.Transform.Apply(Point3d.Origin));
+        Assert.Equal(new Point3d(100, 500, 0), second.Transform.Apply(Point3d.Origin));
+        Assert.Equal(500, Rounded(box.GetBoundingBox()).Min.Y);
+        Assert.Equal(1, _host.Session.UndoCount());
+        Assert.Empty(_host.Placements);
+    }
+
     private static ToolInput At(IReadOnlyList<Entity> path, Point3d point, int? handle) =>
         new(new ToolPick(path, null, point, Vector3d.UnitZ,
             new PointerRay(point + new Vector3d(0, 0, 1000), new Vector3d(0, 0, -1), 1, 0)), Handle: handle);

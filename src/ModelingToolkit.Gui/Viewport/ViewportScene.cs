@@ -571,19 +571,22 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
-    /// Makes the instances of what a reference places not found under the pointer, in the viewer that shows the scene,
-    /// as while it follows the pointer to be moved; null makes all found.
+    /// Makes the instances of what references place not found under the pointer, in the viewer that shows the scene,
+    /// as while they follow the pointer to be moved; none makes all found.
     /// </summary>
-    public void ShowUnpickableIn(IViewerScene viewer, BlockReference? moving)
+    public void ShowUnpickableIn(IViewerScene viewer, IReadOnlyList<BlockReference> moving)
     {
         ArgumentNullException.ThrowIfNull(viewer);
-        if (moving is not null)
+        ArgumentNullException.ThrowIfNull(moving);
+        if (moving.Count > 0)
         {
             _instancesUnder ??= IndexUnder(_instances);
         }
-        int[] unpickable = moving is null || !_instancesUnder!.TryGetValue(moving, out List<int>? under)
-            ? []
-            : [.. under.Where(i => _shownInstances[i] >= 0).Select(i => _shownInstances[i])];
+        int[] unpickable = [.. moving
+            .SelectMany(reference => _instancesUnder!.TryGetValue(reference, out List<int>? under) ? under : [])
+            .Distinct()
+            .Where(i => _shownInstances[i] >= 0)
+            .Select(i => _shownInstances[i])];
         viewer.SetUnpickable(unpickable);
     }
 

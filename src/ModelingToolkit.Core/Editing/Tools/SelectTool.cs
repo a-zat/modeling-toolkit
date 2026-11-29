@@ -180,7 +180,10 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         if (grab.Handles.Entity is BlockReference reference)
         {
             Transform placement = grab.Handles.Placement;
-            Host.PreviewPlacement(reference, placement.Inverse() * turn.Transform * placement * reference.Transform);
+            Host.PreviewPlacements(new Dictionary<BlockReference, Transform>
+            {
+                [reference] = placement.Inverse() * turn.Transform * placement * reference.Transform,
+            });
         }
         Host.ShowPreview(new ToolPreview([.. turn.Lines, .. grab.Handles.Box(turn.Transform)], null));
     }
@@ -245,7 +248,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         if (_grab is { Handles.Entity: BlockReference reference })
         {
-            Host.PreviewPlacement(reference, null);
+            Host.PreviewPlacements(new Dictionary<BlockReference, Transform>());
         }
         _grab = null;
         Measurement = null;

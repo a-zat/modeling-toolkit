@@ -5,8 +5,8 @@ using ModelingToolkit.Core.Model;
 namespace ModelingToolkit.Core.Editing.Tools;
 
 /// <summary>
-/// A tool that transforms an entity of the block being edited, the one selected or else the one clicked, or a copy of
-/// it with Option (Alt) held, showing its box where it goes.
+/// A tool that transforms the entities of the block being edited, those selected or else the one clicked, or copies of
+/// them with Option (Alt) held, showing their box where it goes.
 /// </summary>
 public abstract class TransformTool : DrawingTool
 {
@@ -23,7 +23,7 @@ public abstract class TransformTool : DrawingTool
     // The corners, the middles of the edges and of the faces of the box of the target, or else of the selection, and
     // what they were made for: the entity, the placement of its block, and the revision of the document.
     private IReadOnlyList<Inference> _grips = [];
-    private (Entity Entity, int Revision)? _grippedFor;
+    private (Entity[] Entities, int Revision)? _grippedFor;
 
     /// <summary>
     /// The points of the box of the selection to take it by, while nothing is taken: its corners, the middles of its
@@ -34,20 +34,22 @@ public abstract class TransformTool : DrawingTool
     // Once taken, what is moved has no points to snap to: they would be where it was.
     protected override IEnumerable<Inference> Grips() => Target is null ? GripsFor(Selected) : [];
 
-    // The entity selected, when it is one of the block being edited.
-    private Entity? Selected => Host.Entities.Primary is { } path ? Host.Context.Reach(path) : null;
+    // The entities selected that are of the block being edited, less those inside another, the one selected last last.
+    private IReadOnlyList<Entity> Selected =>
+        [.. Host.Entities.Targets.Select(path => Host.Context.Reach(path)).OfType<Entity>()];
 
-    private IReadOnlyList<Inference> GripsFor(Entity? entity)
+    private IReadOnlyList<Inference> GripsFor(IReadOnlyList<Entity> entities)
     {
-        if (entity is null)
+        if (entities.Count == 0)
         {
             return [];
         }
         int revision = Host.Session.Revision;
-        if (_grippedFor is not { } made || !ReferenceEquals(made.Entity, entity) || made.Revision != revision)
+        if (_grippedFor is not { } made || made.Revision != revision ||
+            !made.Entities.SequenceEqual(entities, ReferenceEqualityComparer.Instance))
         {
-            _grips = GripsOf(entity);
-            _grippedFor = (entity, revision);
+            _grips = GripsOf(entities);
+            _grippedFor = ([.. entities], revision);
         }
         return _grips;
     }
@@ -56,7 +58,7 @@ public abstract class TransformTool : DrawingTool
     protected bool IsEdgeGrip(Inference point)
     {
         ArgumentNullException.ThrowIfNull(point);
-        return point.Kind == InferenceKind.Midpoint && GripsFor(Target ?? Selected).Any(grip =>
+        return point.Kind == InferenceKind.Midpoint && GripsFor(Target is null ? Selected : Targets).Any(grip =>
             grip.Kind == InferenceKind.Midpoint && grip.Point.DistanceTo(point.Point) < 1e-9);
     }
 
@@ -75,24 +77,38 @@ public abstract class TransformTool : DrawingTool
     protected ToolPick Clear(ToolPick pick)
     {
         ArgumentNullException.ThrowIfNull(pick);
-        return Target is { } target && pick.Path is { } path && path.Contains(target)
+        return pick.Path is { } path && Targets.Any(path.Contains)
             ? pick with { Path = null, Element = null, Point = default, Normal = default }
             : pick;
     }
 
-    /// <summary>Shows the target transformed, by a transform of the block being edited, as it would be; null as it is.</summary>
+    /// <summary>
+    /// Shows the components taken transformed, by a transform of the block being edited, as they would be; null as they
+    /// are.
+    /// </summary>
     protected void ShowTransformed(Transform? transform)
     {
-        if (Target is BlockReference reference)
+        var placements = new Dictionary<BlockReference, Transform>(ReferenceEqualityComparer.Instance);
+        if (transform is not null)
         {
-            Host.PreviewPlacement(reference, transform is null ? null : transform * reference.Transform);
+            foreach (BlockReference reference in Targets.OfType<BlockReference>())
+            {
+                placements[reference] = transform * reference.Transform;
+            }
         }
+        Host.PreviewPlacements(placements);
     }
 
-    /// <summary>The entity taken, one of the block being edited; null before.</summary>
+    /// <summary>The entity taken, one of the block being edited, which the others taken go with; null before.</summary>
     protected Entity? Target { get; private set; }
 
-    /// <summary>The edges of the box of the target, in the model space.</summary>
+    /// <summary>
+    /// The entities taken: those selected, when the target is one of them, less those inside another; else the target
+    /// alone. Empty before.
+    /// </summary>
+    protected IReadOnlyList<Entity> Targets { get; private set; } = [];
+
+    /// <summary>The edges of the box of the entities taken, in the model space.</summary>
     protected IReadOnlyList<PreviewLine> Box { get; private set; } = [];
 
     /// <summary>Whether a copy is made, as Option was held at the last input.</summary>
@@ -117,9 +133,11 @@ public abstract class TransformTool : DrawingTool
             Host.Report($"Select an object, or click on one, to {Name.ToLowerInvariant()} it.");
             return false;
         }
-        Box = BoxOf(Target);
-        // A component turned is moved along its own axes too, as along those of the block being edited.
-        ObjectAxes = Target is BlockReference reference && AxesOf(reference.Transform) is var own &&
+        IReadOnlyList<Entity> selected = Selected;
+        Targets = selected.Count > 1 && selected.Contains(Target) ? selected : [Target];
+        Box = BoxOf(Targets);
+        // A component turned, taken alone, is moved along its own axes too, as along those of the block being edited.
+        ObjectAxes = Targets.Count == 1 && Target is BlockReference reference && AxesOf(reference.Transform) is var own &&
             own.Any(axis => !IsContextAxis(axis))
             ? own
             : null;
@@ -150,6 +168,7 @@ public abstract class TransformTool : DrawingTool
             ShowTransformed(null);
         }
         Target = null;
+        Targets = [];
         Box = [];
         ObjectAxes = null;
         Inference.ObjectAxes = null;
@@ -162,25 +181,28 @@ public abstract class TransformTool : DrawingTool
     }
 
     /// <summary>
-    /// The corners of the box of an entity of the block being edited, turned with it, the middles of its edges and of
-    /// its faces.
+    /// The corners of the box of entities of the block being edited, turned with one alone, the middles of its edges and
+    /// of its faces.
     /// </summary>
-    protected static List<Inference> GripsOf(Entity entity) => [.. new SelectionHandles(entity, Transform.Identity).Grips];
+    protected static List<Inference> GripsOf(IReadOnlyList<Entity> entities) =>
+        [.. SelectionHandles.Of(entities, Transform.Identity).Grips];
 
     /// <summary>
-    /// Transforms the target, or a copy of it, by a transform of the block being edited, as one command; reports why
-    /// when it cannot. Whether it was done.
+    /// Transforms the entities taken, or copies of them, by a transform of the block being edited, as one command;
+    /// reports why when it cannot. Whether it was done.
     /// </summary>
     protected bool Apply(Transform transform)
     {
         ArgumentNullException.ThrowIfNull(transform);
-        if (Target is not { } target)
+        if (Targets.Count == 0)
         {
             return false;
         }
         try
         {
-            Host.Session.Execute(TransformCommands.Of(Copy ? "Copy" : Name, target, transform, Copy));
+            string name = Copy ? "Copy" : Name;
+            IEditCommand[] commands = [.. Targets.Select(target => TransformCommands.Of(name, target, transform, Copy))];
+            Host.Session.Execute(commands.Length == 1 ? commands[0] : new CompositeCommand(name, commands));
             return true;
         }
         catch (Exception exception) when (exception is GeometryKernelException or ArgumentException or EditRefusedException)
@@ -194,9 +216,9 @@ public abstract class TransformTool : DrawingTool
     protected static IEnumerable<PreviewLine> Transformed(IEnumerable<PreviewLine> lines, Transform transform) =>
         lines.Select(line => line with { Start = transform.Apply(line.Start), End = transform.Apply(line.End) });
 
-    private static List<PreviewLine> BoxOf(Entity entity)
+    private static List<PreviewLine> BoxOf(IReadOnlyList<Entity> entities)
     {
-        BoundingBox box = entity.GetBoundingBox();
+        BoundingBox box = entities.Aggregate(BoundingBox.Empty, (all, entity) => all.Union(entity.GetBoundingBox()));
         if (box.IsEmpty)
         {
             return [];
