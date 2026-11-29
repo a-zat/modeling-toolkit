@@ -20,9 +20,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IGeometryKernel? _kernel;
     private readonly bool _initialized;
     private string? _path;
-    private Action? _cancelOperation; // of the file being opened or saved, whose method owns its source
-    private bool _saving;
-    private TaskCompletionSource _idle = Completed();
+    private readonly FileOperation _operation = new(); // the file being opened or saved
 
     /// <param name="kernel">The kernel the drawing tools work with; without one, only the selection tool is offered.</param>
     /// <param name="settings">Where the settings are kept; in memory without one.</param>
@@ -37,6 +35,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             option.PropertyChanged += OnSnapOptionChanged;
         }
         _settingsStore = settings ?? new MemorySettingsStore();
+        _operation.BusyChanged += (_, _) => IsBusy = _operation.IsBusy;
+        _operation.ProgressChanged += (_, done) => OperationProgress = done;
 
         Title = ApplicationName;
         DocumentName = "No document";
@@ -631,18 +631,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         string name = Path.GetFileName(path);
         StatusMessage = $"Opening {name}…";
-        using CancellationTokenSource cancellation = BeginOperation(saving: false);
+        using FileOperation.Running operation = _operation.Begin(saving: false);
+        (CancellationToken token, IProgress<double> progress) = (operation.Token, operation.Progress);
         try
         {
             IDocumentReader reader = _formats.ReaderFor(path);
             var warnings = new List<string>();
-            IProgress<double> progress = OperationProgressReporter();
             // The statistics visit every placed vertex: they are counted with the reading, away from the interface.
             (Document document, DocumentStatistics statistics) = await Task.Run(() =>
             {
-                Document read = reader.Read(path, warnings, progress, cancellation.Token);
+                Document read = reader.Read(path, warnings, progress, token);
                 return (read, DocumentStatistics.Of(read));
-            }, cancellation.Token);
+            }, token);
             Show(document, statistics, path);
             StatusMessage = warnings.Count switch
             {
@@ -664,54 +664,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         finally
         {
-            EndOperation();
+            operation.Dispose();
         }
     }
 
     /// <summary>Stops the file being opened or saved.</summary>
     [RelayCommand(CanExecute = nameof(IsBusy))]
-    private void Cancel() => _cancelOperation?.Invoke();
+    private void Cancel() => _operation.Cancel();
 
     /// <summary>
     /// Completes once no file is being opened or saved, so that the window can close: a file being opened is
     /// cancelled, one being saved is written to the end, so that the saving is neither lost nor half done.
     /// </summary>
-    public Task WhenIdleAsync()
-    {
-        if (!_saving)
-        {
-            _cancelOperation?.Invoke();
-        }
-        return _idle.Task;
-    }
-
-    private CancellationTokenSource BeginOperation(bool saving)
-    {
-        var operation = new CancellationTokenSource();
-        _cancelOperation = operation.Cancel;
-        _saving = saving;
-        _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        OperationProgress = 0;
-        IsBusy = true;
-        return operation;
-    }
-
-    private void EndOperation()
-    {
-        _cancelOperation = null;
-        IsBusy = false;
-        _idle.TrySetResult();
-    }
-
-    private static TaskCompletionSource Completed()
-    {
-        var source = new TaskCompletionSource();
-        source.SetResult();
-        return source;
-    }
-
-    // Reports on the thread of the interface, which Progress<T> captures, however the operation reports.
-    private Progress<double> OperationProgressReporter() => new(done => OperationProgress = done);
+    public Task WhenIdleAsync() => _operation.WhenIdleAsync();
 
     partial void OnStatusMessageChanged(string value) => StatusDetails = null;
 
@@ -1097,18 +1062,18 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         string name = Path.GetFileName(path);
         StatusMessage = $"Importing {name}…";
-        using CancellationTokenSource cancellation = BeginOperation(saving: false);
+        using FileOperation.Running operation = _operation.Begin(saving: false);
+        (CancellationToken token, IProgress<double> progress) = (operation.Token, operation.Progress);
         try
         {
             IDocumentReader reader = _formats.ReaderFor(path);
             var warnings = new List<string>();
-            IProgress<double> progress = OperationProgressReporter();
-            Document imported = await Task.Run(() => reader.Read(path, warnings, progress, cancellation.Token),
-                cancellation.Token);
+            Document imported = await Task.Run(() => reader.Read(path, warnings, progress, token),
+                token);
             // Into the block being edited, where the document is worked on.
             var command = new ImportCommand(workspace.Document!, workspace.Context!.Block, imported,
                 Path.GetFileNameWithoutExtension(path));
-            EndOperation(); // the edit is refused while busy
+            operation.Dispose(); // the edit is refused while busy
             if (workspace.Edit(command))
             {
                 // Placed at the origin, it is then moved where it goes.
@@ -1132,10 +1097,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         finally
         {
-            if (IsBusy)
-            {
-                EndOperation();
-            }
+            operation.Dispose();
         }
     }
 
@@ -1292,13 +1254,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         string name = Path.GetFileName(path);
         StatusMessage = $"Saving {name}…";
         Document document = Document!;
-        using CancellationTokenSource cancellation = BeginOperation(saving: true);
+        using FileOperation.Running operation = _operation.Begin(saving: true);
+        (CancellationToken token, IProgress<double> progress) = (operation.Token, operation.Progress);
         try
         {
             IDocumentWriter writer = _formats.WriterFor(path);
-            IProgress<double> progress = OperationProgressReporter();
             var warnings = new List<string>();
-            await Task.Run(() => writer.Write(document, path, warnings, progress, cancellation.Token), cancellation.Token);
+            await Task.Run(() => writer.Write(document, path, warnings, progress, token), token);
             _path = path;
             DocumentName = name;
             Session?.MarkSaved();
@@ -1320,7 +1282,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         finally
         {
-            EndOperation();
+            operation.Dispose();
         }
     }
 
