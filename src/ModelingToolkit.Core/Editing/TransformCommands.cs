@@ -44,7 +44,7 @@ public static class TransformCommands
     }
 
     /// <summary>
-    /// A new entity, in no block, like another but transformed, with its name, layer, materials and geometry.
+    /// A new entity, in no block, like another but transformed, with its name, visibility, layer, materials and geometry.
     /// </summary>
     public static Entity Duplicate(Entity entity, Transform transform)
     {
@@ -52,6 +52,7 @@ public static class TransformCommands
         ArgumentNullException.ThrowIfNull(transform);
         Entity made = Transformed(entity, transform);
         made.Name = entity.Name;
+        made.IsHidden = entity.IsHidden;
         made.Layer = entity.Layer;
         return made;
     }

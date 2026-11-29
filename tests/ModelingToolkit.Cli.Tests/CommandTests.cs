@@ -94,6 +94,31 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void An_edit_without_a_path_fails_with_a_message()
+    {
+        string edited = Path.Combine(_folder, "edited.mtk");
+
+        (int exitCode, _, string error) = Run("edit", Asset("CesiumMilkTruck.glb"), edited, "layer=@Walls");
+
+        Assert.NotEqual(0, exitCode);
+        Assert.Contains("layer needs the PATH of an entity", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(edited));
+    }
+
+    [Fact]
+    public void A_model_with_layers_imported_by_an_edit_can_be_written()
+    {
+        string layered = Path.Combine(_folder, "layered.mtk");
+        string combined = Path.Combine(_folder, "combined.mtk");
+        Assert.Equal(0, Run("edit", Asset("CesiumMilkTruck.glb"), layered, "layer=Cesium_Milk_Truck@Vehicles").ExitCode);
+
+        (int exitCode, _, string error) = Run("edit", Asset("Box.glb"), combined, $"import={layered}");
+
+        Assert.True(exitCode == 0, error);
+        Assert.Contains("Vehicles", Read(combined).Layers.Select(layer => layer.Name));
+    }
+
+    [Fact]
     public void Statistics_describe_the_model()
     {
         (int exitCode, string output, _) = Run("stats", Asset("Box.glb"));

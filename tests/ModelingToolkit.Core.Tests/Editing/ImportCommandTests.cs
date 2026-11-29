@@ -74,6 +74,71 @@ public sealed class ImportCommandTests
     }
 
     [Fact]
+    public void The_layers_of_a_model_imported_join_those_of_the_same_name_or_are_added_until_undone()
+    {
+        var document = new Document();
+        var walls = new Layer("Walls");
+        document.AddLayer(walls);
+        var session = new EditSession(document);
+
+        var imported = new Document();
+        var importedWalls = new Layer("Walls");
+        var furniture = new Layer("Furniture") { IsHidden = true };
+        imported.AddLayer(importedWalls);
+        imported.AddLayer(furniture);
+        var leg = new Block("Leg");
+        var legMesh = new BrepEntity(new NoKernel(), new NoShape()) { Layer = furniture };
+        leg.Entities.Add(legMesh);
+        imported.Blocks.Add(leg);
+        var wall = new BrepEntity(new NoKernel(), new NoShape()) { Layer = importedWalls };
+        imported.Root.Entities.Add(wall);
+        imported.Root.Entities.Add(new BlockReference(leg, Transform.Identity) { Layer = furniture });
+
+        session.Execute(new ImportCommand(document, document.Root, imported, "Room"));
+
+        Assert.Equal([walls, furniture], document.Layers);
+        Assert.Same(walls, wall.Layer);
+        Assert.Same(furniture, legMesh.Layer);
+        Assert.True(furniture.IsHidden);
+        session.Undo();
+        Assert.Equal([walls], document.Layers);
+        session.Redo();
+        Assert.Equal([walls, furniture], document.Layers);
+    }
+
+    [Fact]
+    public void The_attachments_of_a_model_imported_keep_working_until_undone()
+    {
+        var document = new Document();
+        var session = new EditSession(document);
+
+        var imported = new Document();
+        var tableBlock = new Block("Table");
+        var end = new AnchorEntity(Transform.Translation(1000, 0, 0));
+        tableBlock.Entities.Add(end);
+        imported.Blocks.Add(tableBlock);
+        var chairBlock = new Block("Chair");
+        imported.Blocks.Add(chairBlock);
+        var table = new BlockReference(tableBlock, Transform.Identity);
+        var chair = new BlockReference(chairBlock, Transform.Translation(1200, 0, 0));
+        imported.Root.Entities.Add(table);
+        imported.Root.Entities.Add(chair);
+        imported.Attach(new Attachment(chair, [table], end, Attachment.OffsetOf(chair, [table], end)));
+
+        session.Execute(new ImportCommand(document, document.Root, imported, "Dining"));
+
+        Attachment attachment = Assert.Single(document.Attachments);
+        Assert.True(attachment.IsActive);
+        Assert.Empty(imported.Attachments);
+        end.Placement = Transform.Translation(1500, 0, 0);
+        Assert.Equal(Transform.Translation(1700, 0, 0), chair.Transform);
+        session.Undo();
+        Assert.Empty(document.Attachments);
+        session.Redo();
+        Assert.Same(attachment, Assert.Single(document.Attachments));
+    }
+
+    [Fact]
     public void An_empty_model_or_a_block_of_another_document_is_refused()
     {
         var document = new Document();

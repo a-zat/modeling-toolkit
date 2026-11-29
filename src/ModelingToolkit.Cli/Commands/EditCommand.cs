@@ -105,7 +105,11 @@ internal static class EditCommand
             return string.Create(CultureInfo.InvariantCulture,
                 $"Simplified {target}: {result.Before.Triangles:N0} → {result.After.Triangles:N0} triangles, edges drawn {result.Before.Edges:N0} → {result.After.Edges:N0}, moved at most {result.MaxDeviation:0.0} mm.");
         }
-        if (target.Trim() == ".")
+        if (target.Trim().Length == 0)
+        {
+            throw new ArgumentException($"{verb} needs the PATH of an entity, as `mtk tree` shows it.");
+        }
+        if (path.Count == 0)
         {
             throw new ArgumentException($"The model itself cannot be {verb}d.");
         }

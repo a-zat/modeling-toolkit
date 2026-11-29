@@ -84,4 +84,12 @@ public sealed class LayerTests
 
         Assert.Same(_living, TransformCommands.Duplicate(_table, Transform.Identity).Layer);
     }
+
+    [Fact]
+    public void A_duplicate_of_a_hidden_entity_is_hidden()
+    {
+        _table.IsHidden = true;
+
+        Assert.True(TransformCommands.Duplicate(_table, Transform.Identity).IsHidden);
+    }
 }
