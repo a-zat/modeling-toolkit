@@ -964,6 +964,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// <summary>Where the workspace was opened from, by name, for the label of its tab: "Model › Room › Table".</summary>
     public string Trail { get; internal set; } = string.Empty;
 
+    /// <summary>The tooltip of the tab: the trail, or none for the model, which has none.</summary>
+    public string? TrailTip => Trail.Length > 0 ? Trail : null;
+
     // The trail of a workspace opened from this one, on the component at the end of a path from its root.
     private string TrailTo(IEnumerable<Entity> path) => string.Join(" › ", path.OfType<BlockReference>()
         .Select(reference => reference.Name ?? reference.Block.Name).Prepend(Trail.Length > 0 ? Trail : Title));

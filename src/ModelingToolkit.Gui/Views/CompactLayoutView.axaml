@@ -185,7 +185,7 @@
             </ListBox.ItemsPanel>
             <ListBox.ItemTemplate>
               <DataTemplate DataType="vm:WorkspaceViewModel">
-                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding Trail}">
+                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding TrailTip}">
                   <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
                   <Button Classes="tabClose" IsVisible="{Binding CanClose}" ToolTip.Tip="Close"
                           Command="{Binding $parent[ListBox].((vm:MainWindowViewModel)DataContext).CloseCommand}"
