@@ -243,18 +243,7 @@ public sealed class ViewportView : Border, IViewCamera
         {
             return null;
         }
-        int? best = null;
-        double bestDistance = HandleReach;
-        for (int i = 0; i < projected.Length; i++)
-        {
-            double distance = Math.Sqrt(Math.Pow(projected[i].X - at.X, 2) + Math.Pow(projected[i].Y - at.Y, 2));
-            if (distance < bestDistance)
-            {
-                best = i;
-                bestDistance = distance;
-            }
-        }
-        return best;
+        return ViewportGestures.Nearest(projected, at.X, at.Y, HandleReach);
     }
 
     public static readonly StyledProperty<ViewOverlay> OverlayProperty =
@@ -658,60 +647,58 @@ public sealed class ViewportView : Border, IViewCamera
     {
         base.OnPointerPressed(e);
         Focus(); // out of the fields, so that typed values and arrows go to the tools
-        if (_walk is not null)
+        bool left = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+        PressKind kind = ViewportGestures.Classify(_walk is not null, left, e.KeyModifiers, IsWindowSelectionEnabled,
+            WindowModifier, TakesDrags, left && _walk is null ? HandleAt(e.GetPosition(_host)) : null, GrabbablePath,
+            _hovered.Path, MiddleButtonOrbits);
+        if (kind is not (PressKind.Look or PressKind.Window))
         {
-            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-            {
-                _lookFrom = e.GetPosition(_host);
-                _lookDistance = 0;
-            }
-            return;
+            _clickCount = e.ClickCount;
+            _rightFrom = e.GetCurrentPoint(this).Properties.IsRightButtonPressed ? e.GetPosition(_host) : null;
         }
-        if (IsWindowSelectionEnabled && e.KeyModifiers.HasFlag(WindowModifier) &&
-            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        switch (kind)
         {
-            _windowStart = e.GetPosition(_host); // the viewer does not turn the view
-            return;
-        }
-        _clickCount = e.ClickCount;
-        _rightFrom = e.GetCurrentPoint(this).Properties.IsRightButtonPressed ? e.GetPosition(_host) : null;
-        if (TakesDrags && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            // The viewer does not turn the view: the drag goes to the tool, as that of a handle.
-            _grabbed = ToolDrag;
-            e.Pointer.Capture(this);
-            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Press, Handle = ToolDrag });
-            return;
-        }
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && HandleAt(e.GetPosition(_host)) is { } handle)
-        {
-            // The viewer does not turn the view: the handle is dragged.
-            _grabbed = handle;
-            e.Pointer.Capture(this);
-            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Press, Handle = handle });
-            return;
-        }
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.KeyModifiers == KeyModifiers.None &&
-            GrabbablePath is { Count: > 0 } grabbable && _hovered.Path is { } under && under.Count >= grabbable.Count &&
-            grabbable.Select((entity, i) => ReferenceEquals(entity, under[i])).All(same => same))
-        {
-            // Not to the viewer yet: a drag moves the selection, a release without one clicks.
-            _bodyPress = (e.GetPosition(_host), _hovered with { Modifiers = e.KeyModifiers });
-            e.Pointer.Capture(this);
-            return;
-        }
-        if (MiddleButtonOrbits && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            // Not to the viewer, which would turn the view: a drag selects in a window, a release without one clicks.
-            _leftPress = (e.GetPosition(_host), e.KeyModifiers);
-            e.Pointer.Capture(this);
-            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
-            return;
-        }
-        SendButtons(e);
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
+            case PressKind.Look:
+                if (left)
+                {
+                    _lookFrom = e.GetPosition(_host);
+                    _lookDistance = 0;
+                }
+                return;
+            case PressKind.Window:
+                _windowStart = e.GetPosition(_host); // the viewer does not turn the view
+                return;
+            case PressKind.ToolDrag:
+                // The viewer does not turn the view: the drag goes to the tool, as that of a handle.
+                _grabbed = ToolDrag;
+                e.Pointer.Capture(this);
+                Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Press, Handle = ToolDrag });
+                return;
+            case PressKind.Handle:
+                // The viewer does not turn the view: the handle is dragged.
+                int handle = HandleAt(e.GetPosition(_host))!.Value;
+                _grabbed = handle;
+                e.Pointer.Capture(this);
+                Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = 1, Kind = ViewportInputKind.Press, Handle = handle });
+                return;
+            case PressKind.Body:
+                // Not to the viewer yet: a drag moves the selection, a release without one clicks.
+                _bodyPress = (e.GetPosition(_host), _hovered with { Modifiers = e.KeyModifiers });
+                e.Pointer.Capture(this);
+                return;
+            case PressKind.LeftPress:
+                // Not to the viewer, which would turn the view: a drag selects in a window, a release without one clicks.
+                _leftPress = (e.GetPosition(_host), e.KeyModifiers);
+                e.Pointer.Capture(this);
+                Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
+                return;
+            default:
+                SendButtons(e);
+                if (left)
+                {
+                    Raise(_hovered with { Modifiers = e.KeyModifiers, ClickCount = e.ClickCount, Kind = ViewportInputKind.Press });
+                }
+                return;
         }
     }
 
