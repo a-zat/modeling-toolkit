@@ -1,9 +1,9 @@
 name: Release
 
 # Packages the applications for Windows when a version is tagged, and attaches the package to the GitHub release of
-# the tag, created as a draft if it does not exist yet. The macOS package is made on a Mac with the same script
-# (packaging/package.py): macOS minutes cost ten times as much in private repositories, and the vcpkg cache of CI is
-# kept for Windows only. It can be built here too, from the Actions tab.
+# the tag, created as a draft if it does not exist yet. The macOS package is built here too, run from the Actions tab
+# with the tag and macOS chosen, rather than on a Mac, so that it holds no paths of the machine it is built on; the
+# vcpkg cache of CI is kept for Windows only, so OpenCASCADE is built from its sources (about half an hour).
 on:
   push:
     tags: ['v*']
@@ -52,6 +52,11 @@ jobs:
       - name: Install Ninja
         if: runner.os == 'macOS'
         run: brew install ninja
+
+      # vcpkg needs the folder of the cache, which nothing restores where CI keeps no cache (macOS).
+      - name: Create vcpkg cache folder
+        shell: bash
+        run: mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
       # The packages that CI built and cached on main: tags can read the caches of the default branch.
       - name: Restore vcpkg cache
