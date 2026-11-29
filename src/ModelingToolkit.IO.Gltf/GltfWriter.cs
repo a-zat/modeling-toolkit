@@ -26,9 +26,6 @@ public sealed class GltfWriter : IDocumentWriter
 {
     private const double MillimetresToMetres = 0.001;
 
-    // The relative deflection of the tessellation of shapes, as in the 3D view.
-    private const double RelativeDeflection = 0.001;
-    private const double MinimumDeflection = 0.001;
 
     public string FormatName => "glTF";
 
@@ -616,8 +613,7 @@ public sealed class GltfWriter : IDocumentWriter
                 {
                     return null;
                 }
-                double diagonal = (box.Max - box.Min).Length;
-                tessellation = brep.Kernel.Tessellate(brep.Shape, Math.Max(diagonal * RelativeDeflection, MinimumDeflection));
+                tessellation = brep.Kernel.Tessellate(brep.Shape, ShapeTessellation.DeflectionFor(box));
             }
             catch (GeometryKernelException exception)
             {

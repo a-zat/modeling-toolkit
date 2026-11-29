@@ -10,6 +10,17 @@ namespace ModelingToolkit.Core.Kernel;
 /// </summary>
 public sealed class ShapeTessellation
 {
+    // The deflection of a shape shown or exported is this part of its diagonal, but not less than the minimum, in mm.
+    private const double RelativeDeflection = 0.001;
+    private const double MinimumDeflection = 0.001;
+
+    /// <summary>
+    /// The linear deflection that the 3D view and the formats of meshes tessellate a shape with: a thousandth of the
+    /// diagonal of its box, at least a thousandth of a millimetre, so that it looks the same at any size.
+    /// </summary>
+    public static double DeflectionFor(BoundingBox box) =>
+        Math.Max((box.Max - box.Min).Length * RelativeDeflection, MinimumDeflection);
+
     private readonly int[] _firstTriangles;
     private readonly int[] _edgeIndices;
     private readonly Point3d[] _vertices;

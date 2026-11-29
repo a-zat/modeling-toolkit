@@ -30,9 +30,6 @@ internal sealed record ShapeMesh(BrepEntity Entity, IKernelShape Shape, ShapeTes
 /// </remarks>
 internal sealed class ViewportScene
 {
-    // The deflection of a shape is this part of its diagonal, but not less than the minimum, in millimetres.
-    private const double RelativeDeflection = 0.001;
-    private const double MinimumDeflection = 0.001;
 
     private readonly Block _root;
 
@@ -152,11 +149,7 @@ internal sealed class ViewportScene
             {
                 return new(brep, shape, null, $"{NameOf(brep)} cannot be shown: it has no geometry.");
             }
-            double diagonal = Math.Sqrt(
-                Math.Pow(box.Max.X - box.Min.X, 2) + Math.Pow(box.Max.Y - box.Min.Y, 2) +
-                Math.Pow(box.Max.Z - box.Min.Z, 2));
-            double deflection = Math.Max(diagonal * RelativeDeflection, MinimumDeflection);
-            return new(brep, shape, brep.Kernel.Tessellate(shape, deflection), null);
+            return new(brep, shape, brep.Kernel.Tessellate(shape, ShapeTessellation.DeflectionFor(box)), null);
         }
         catch (Exception exception)
             when (exception is ArgumentException or GeometryKernelException or ObjectDisposedException)
