@@ -37,12 +37,13 @@ internal sealed class ViewportScene
     private readonly List<Polylines?> _meshEdges = [];
     private readonly List<ShapeTessellation?> _meshShapes = []; // for the meshes of shapes, picked by their elements
     private readonly List<int[]?> _meshFaceMaterials = []; // of the faces of the meshes of shapes painted, -1 for none
-    private readonly List<(MeshEntity Mesh, string FaceMaterials)> _meshKeys = []; // of each mesh in _meshIndices
+    private readonly List<(MeshGeometry Mesh, string FaceMaterials)> _meshKeys = []; // of each mesh in _meshIndices
     private readonly List<Material> _materials = [];
     private readonly List<int> _materialTextures = [];
     private readonly List<Texture> _textures = [];
     // A mesh once for each painting of its faces: the materials of the faces, as a key, empty for none.
-    private readonly Dictionary<(MeshEntity Mesh, string FaceMaterials), int> _meshIndices = [];
+    // By the geometry, which a mesh replaces when it is edited, and not by the entity, which stays.
+    private readonly Dictionary<(MeshGeometry Mesh, string FaceMaterials), int> _meshIndices = [];
     private readonly Dictionary<Material, int> _materialIndices = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Texture, int> _textureIndices = new(ReferenceEqualityComparer.Instance);
 
@@ -872,7 +873,7 @@ internal sealed class ViewportScene
 
     private int IndexOf(MeshEntity mesh, ShapeTessellation? shape, int[]? faceMaterials)
     {
-        (MeshEntity, string) key = (mesh, Key(faceMaterials));
+        (MeshGeometry, string) key = (mesh.Geometry, Key(faceMaterials));
         if (!_meshIndices.TryGetValue(key, out int index))
         {
             index = _meshIndices[key] = _meshes.Count;

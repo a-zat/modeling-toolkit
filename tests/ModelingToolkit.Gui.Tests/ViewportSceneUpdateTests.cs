@@ -74,6 +74,24 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
     }
 
     [Fact]
+    public void AMeshGivenOtherGeometryIsShownWithItAndItsOldTrianglesReleased()
+    {
+        MeshEntity square = Square();
+        var document = new Document();
+        document.Root.Entities.Add(square);
+        (ViewportScene scene, RecordingViewer viewer) = Show(document);
+        int shown = Assert.Single(viewer.Meshes.Keys);
+
+        square.Replace(new MeshGeometry([.. square.Vertices.Select(v => v + new Vector3d(0, 0, 100))], square.Triangles));
+        scene.Update();
+
+        int moved = Assert.Single(viewer.Meshes.Keys);
+        Assert.NotEqual(shown, moved);
+        Assert.Equal(100, viewer.Meshes[moved].Vertices[0].Z);
+        Assert.Equal(moved, Assert.Single(viewer.Instances.Values).Mesh);
+    }
+
+    [Fact]
     public void APoseMovesOnlyTheInstancesOfTheReferencesPosedAndGoesBackWhenTheyAreNoLonger()
     {
         var wheel = new Block("Wheel") { Entities = { Square() } };

@@ -224,7 +224,8 @@ public sealed partial class ModelNodeViewModel : ObservableObject
         {
             Detail = GeometryDetail(_block!);
         }
-        else if (change is ShapeReplaced replacedShape && ReferenceEquals(replacedShape.Entity, Entity))
+        else if (change is ShapeReplaced { Entity: var reshaped } && ReferenceEquals(reshaped, Entity) ||
+                 change is MeshReplaced { Entity: var remeshed } && ReferenceEquals(remeshed, Entity))
         {
             (Name, Detail) = Label(Entity);
         }

@@ -191,7 +191,7 @@ public sealed class SimplifiedComponent
             foreach (SimplifiedMesh mesh in Meshes.Where(mesh => mesh.Original.Owner is not null))
             {
                 commands.Add(mesh.Result is { } result
-                    ? new ReplaceEntityCommand("Simplify", mesh.Original, result)
+                    ? new ReplaceMeshCommand("Simplify", mesh.Original, result.Geometry)
                     : new DeleteCommand(mesh.Original));
             }
         }

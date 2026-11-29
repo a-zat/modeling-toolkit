@@ -197,16 +197,11 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         if (grab.Handle.Kind != HandleKind.Rotate)
         {
-            IReadOnlyList<Entity>? selected = Host.Entities.Primary;
-            Entity entity = grab.Handles.Entity;
-            Block? owner = entity.Owner;
-            int index = owner?.Entities.IndexOf(entity) ?? -1;
             if (grab.Moved)
             {
                 _mover!.Click(input); // where it is let go
             }
             StopDrag();
-            Reselect(selected, entity, owner, index);
             return;
         }
         StopDrag();
@@ -215,28 +210,15 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             return;
         }
         Transform placement = grab.Handles.Placement;
-        IReadOnlyList<Entity>? path = Host.Entities.Primary;
         Entity turned = grab.Handles.Entity;
-        Block? block = turned.Owner;
-        int at = block?.Entities.IndexOf(turned) ?? -1;
         try
         {
+            // The entity turned stays the same entity, and so selected.
             Host.Session.Execute(TransformCommands.Of("Rotate", turned, placement.Inverse() * turn.Transform * placement));
-            Reselect(path, turned, block, at);
         }
         catch (Exception exception) when (exception is Kernel.GeometryKernelException or ArgumentException or EditRefusedException)
         {
             Host.Report($"The object could not be changed: {exception.Message}");
-        }
-    }
-
-    // A mesh or a shape is replaced by the one transformed, which stays selected.
-    private void Reselect(IReadOnlyList<Entity>? selected, Entity entity, Block? owner, int index)
-    {
-        if (selected is { Count: > 0 } && owner is not null && entity.Owner is null &&
-            index >= 0 && index < owner.Entities.Count)
-        {
-            Host.Entities.Select([.. selected.Take(selected.Count - 1), owner.Entities[index]]);
         }
     }
 

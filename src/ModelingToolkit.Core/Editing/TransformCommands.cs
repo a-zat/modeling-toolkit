@@ -11,7 +11,7 @@ public static class TransformCommands
     /// <summary>
     /// Transforms an entity in the coordinates of its block, or adds a copy of it so transformed: a reference takes the
     /// transform before its own; a B-rep shape is placed again, its faces keeping their materials; a mesh has its
-    /// vertices and normals transformed. A reference and a mesh can be stretched, scaled more along some directions
+    /// vertices and normals transformed. Moved rather than copied, an entity stays the same entity, but for a guide. A reference and a mesh can be stretched, scaled more along some directions
     /// than others; a shape is only turned, moved and scaled the same in every direction.
     /// </summary>
     /// <exception cref="ArgumentException">The entity is in no block, or is a shape the transform stretches.</exception>
@@ -39,6 +39,10 @@ public static class TransformCommands
             return new ReplaceShapeCommand(
                 name, brep, Placed(brep, transform), new Dictionary<int, Material>(brep.FaceMaterials));
         }
+        if (!copy && entity is MeshEntity mesh)
+        {
+            return new ReplaceMeshCommand(name, mesh, Transformed(mesh.Geometry, transform));
+        }
         Entity made = Duplicate(entity, transform);
         return copy ? new AddEntityCommand(name, block, made) : new ReplaceEntityCommand(name, entity, made);
     }
@@ -64,15 +68,18 @@ public static class TransformCommands
             Variants = reference.Variants,
         },
         BrepEntity brep => new BrepEntity(brep.Kernel, Placed(brep, transform), brep.FaceMaterials),
-        MeshEntity mesh => new MeshEntity(
-            [.. mesh.Vertices.Select(transform.Apply)],
-            mesh.Triangles,
-            mesh.Normals?.Select(normal => Turned(normal, transform)).ToArray(),
-            mesh.TextureCoordinates) { Material = mesh.Material },
+        MeshEntity mesh => new MeshEntity(Transformed(mesh.Geometry, transform)) { Material = mesh.Material },
         GuideEntity guide => new GuideEntity(transform.Apply(guide.Point), transform.ApplyVector(guide.Direction)),
         AnchorEntity anchor => new AnchorEntity(transform * anchor.Placement, anchor.Kind),
         _ => throw new ArgumentException($"An entity of type {entity.GetType().Name} cannot be transformed.", nameof(entity)),
     };
+
+    // The vertices and the normals of a mesh transformed; the triangles and the texture coordinates are shared.
+    private static MeshGeometry Transformed(MeshGeometry geometry, Transform transform) => new(
+        [.. geometry.Vertices.Select(transform.Apply)],
+        geometry.Triangles,
+        geometry.Normals?.Select(normal => Turned(normal, transform)).ToArray(),
+        geometry.TextureCoordinates);
 
     // The shape scaled from the origin, when the transform scales, then placed by the rest of the transform.
     private static IKernelShape Placed(BrepEntity brep, Transform transform)

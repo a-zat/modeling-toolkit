@@ -9,7 +9,7 @@ namespace ModelingToolkit.Core.Editing.Tools;
 /// </summary>
 internal sealed class MeshEdgeSnapping
 {
-    private readonly Dictionary<MeshEntity, Polylines> _meshEdges = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MeshGeometry, Polylines> _meshEdges = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// A point of the mesh under the pointer that the pointer passes near, within a distance in units of the screen: an
@@ -22,13 +22,13 @@ internal sealed class MeshEdgeSnapping
         {
             return null;
         }
-        if (!_meshEdges.TryGetValue(mesh, out Polylines? edges))
+        if (!_meshEdges.TryGetValue(mesh.Geometry, out Polylines? edges))
         {
             if (_meshEdges.Count > 64)
             {
                 _meshEdges.Clear();
             }
-            edges = _meshEdges[mesh] = SharpEdges.Of(mesh.Vertices, mesh.Triangles, mesh.Normals);
+            edges = _meshEdges[mesh.Geometry] = SharpEdges.Of(mesh.Vertices, mesh.Triangles, mesh.Normals);
         }
         Transform placement = EntityPaths.Placement(pick.Path);
         double unit = ray.UnitSizeAt(pick.Point);

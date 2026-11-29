@@ -3,7 +3,7 @@ using ModelingToolkit.Core.Geometry;
 
 namespace ModelingToolkit.Core.Model;
 
-/// <summary>Triangle mesh. The entity owns the arrays it is created with.</summary>
+/// <summary>Triangle mesh: an entity whose geometry (<see cref="MeshGeometry"/>) can be replaced, as an edit does.</summary>
 public sealed class MeshEntity : Entity
 {
     /// <summary>
@@ -23,51 +23,52 @@ public sealed class MeshEntity : Entity
         }
     }
 
+    /// <summary>A mesh of new geometry, which owns the arrays it is made with.</summary>
+    /// <exception cref="ArgumentException">The arrays do not make a mesh: see <see cref="MeshGeometry"/>.</exception>
     public MeshEntity(
         Point3d[] vertices,
         Triangle[] triangles,
         Vector3[]? normals = null,
         Vector2[]? textureCoordinates = null)
+        : this(new MeshGeometry(vertices, triangles, normals, textureCoordinates))
     {
-        ArgumentNullException.ThrowIfNull(vertices);
-        ArgumentNullException.ThrowIfNull(triangles);
-        if (normals is not null && normals.Length != vertices.Length)
-        {
-            throw new ArgumentException("A mesh needs one normal per vertex.", nameof(normals));
-        }
-        if (textureCoordinates is not null && textureCoordinates.Length != vertices.Length)
-        {
-            throw new ArgumentException("A mesh needs one texture coordinate per vertex.", nameof(textureCoordinates));
-        }
-        foreach (Triangle triangle in triangles)
-        {
-            if ((uint)triangle.A >= (uint)vertices.Length ||
-                (uint)triangle.B >= (uint)vertices.Length ||
-                (uint)triangle.C >= (uint)vertices.Length)
-            {
-                throw new ArgumentException($"{triangle} refers to a vertex that does not exist.", nameof(triangles));
-            }
-        }
+    }
 
-        Vertices = vertices;
-        Triangles = triangles;
-        Normals = normals;
-        TextureCoordinates = textureCoordinates;
+    public MeshEntity(MeshGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        Geometry = geometry;
+    }
+
+    /// <summary>The triangles of the mesh; <see cref="Replace"/> gives it others.</summary>
+    public MeshGeometry Geometry { get; private set; }
+
+    /// <summary>Gives the mesh other geometry: it stays the same entity, with its name, material and layer.</summary>
+    public void Replace(MeshGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        if (ReferenceEquals(geometry, Geometry))
+        {
+            return;
+        }
+        MeshGeometry old = Geometry;
+        Geometry = geometry;
+        Raise(new MeshReplaced(this, old, geometry));
     }
 
     /// <summary>Vertex positions, in the coordinates of the containing block.</summary>
-    public Point3d[] Vertices { get; }
+    public Point3d[] Vertices => Geometry.Vertices;
 
-    public Triangle[] Triangles { get; }
+    public Triangle[] Triangles => Geometry.Triangles;
 
     /// <summary>Unit normals, one per vertex; null when the mesh has none.</summary>
-    public Vector3[]? Normals { get; }
+    public Vector3[]? Normals => Geometry.Normals;
 
     /// <summary>
     /// Texture coordinates, one per vertex; (0, 0) is the bottom-left corner of the image and (1, 1) the top-right one.
     /// Null when the mesh has none.
     /// </summary>
-    public Vector2[]? TextureCoordinates { get; }
+    public Vector2[]? TextureCoordinates => Geometry.TextureCoordinates;
 
     internal override BoundingBox ComputeBoundingBox(Dictionary<Block, BoundingBox> blockBoxes)
     {

@@ -125,7 +125,7 @@ public sealed class EntitySelection : IDisposable
 
     private void OnDocumentChanged(object? sender, DocumentChange change)
     {
-        if (_selected.Count == 0 || change is PropertyChanged or ShapeReplaced or LayersChanged or AttachmentsChanged)
+        if (_selected.Count == 0 || change is PropertyChanged or ShapeReplaced or MeshReplaced or LayersChanged or AttachmentsChanged)
         {
             return;
         }

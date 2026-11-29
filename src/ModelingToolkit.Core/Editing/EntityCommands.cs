@@ -368,6 +368,20 @@ public sealed class ReplaceShapeCommand : IEditCommand
     public void Revert() => _entity.Replace(_before, _beforeMaterials);
 }
 
+/// <summary>Gives a mesh other geometry, as a move or a simplification does; undoing gives it back its own.</summary>
+public sealed class ReplaceMeshCommand(string name, MeshEntity mesh, MeshGeometry geometry) : IEditCommand
+{
+    private readonly MeshEntity _mesh = mesh ?? throw new ArgumentNullException(nameof(mesh));
+    private readonly MeshGeometry _before = mesh.Geometry;
+    private readonly MeshGeometry _after = geometry ?? throw new ArgumentNullException(nameof(geometry));
+
+    public string Name { get; } = name ?? throw new ArgumentNullException(nameof(name));
+
+    public void Apply() => _mesh.Replace(_after);
+
+    public void Revert() => _mesh.Replace(_before);
+}
+
 /// <summary>Makes a reference follow an anchor, or stops it from following one; undoing does the other.</summary>
 public sealed class AttachCommand(string name, Document document, Attachment attachment, bool attach) : IEditCommand
 {

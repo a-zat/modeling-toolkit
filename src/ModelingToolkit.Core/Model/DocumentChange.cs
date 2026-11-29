@@ -29,6 +29,12 @@ public sealed record EntityReplaced(Block Block, int Index, Entity OldEntity, En
 /// </summary>
 public sealed record ShapeReplaced(BrepEntity Entity, IKernelShape OldShape, IKernelShape NewShape) : DocumentChange;
 
+/// <summary>
+/// The geometry of a mesh was replaced, as by a move or a simplification: the entity is the same, so the paths that
+/// reach it remain valid, but its triangles are new.
+/// </summary>
+public sealed record MeshReplaced(MeshEntity Entity, MeshGeometry OldGeometry, MeshGeometry NewGeometry) : DocumentChange;
+
 /// <summary>A block was added to <see cref="Document.Blocks"/>.</summary>
 public sealed record BlockAdded(Block Block) : DocumentChange;
 
