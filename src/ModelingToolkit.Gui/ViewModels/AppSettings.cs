@@ -12,12 +12,6 @@ public sealed record AppSettings
     /// <summary>Whether files are opened and saved as glTF (.glb) directly, rather than in the native format.</summary>
     public bool UseGlb { get; init; } = true;
 
-    /// <summary>
-    /// Whether a block opened in its tab is edited in the model at once, rather than in a copy saved into it with Save
-    /// Block.
-    /// </summary>
-    public bool ApplyBlockEditsAtOnce { get; init; }
-
     /// <summary>Whether the middle button turns the view, as with a mouse, the left one being for the tools.</summary>
     public bool MiddleButtonOrbits { get; init; }
 

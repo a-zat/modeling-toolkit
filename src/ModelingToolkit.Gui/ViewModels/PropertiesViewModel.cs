@@ -367,10 +367,10 @@ public sealed partial class PropertiesViewModel : ObservableObject
             Variants.Clear();
         }
         // The parts selected in the tab of a block, shown or hidden by the options of its variants.
-        if (Edit is { } editParts && IsOfBlock && node is { IsRoot: false } && _document is { Root.VariantSets.Count: > 0 } draft &&
-            SelectedPaths?.Invoke() is { Count: > 0 } paths)
+        if (Edit is { } editParts && IsOfBlock && node is { IsRoot: false } && _document is { } partsDocument &&
+            _root is { VariantSets.Count: > 0 } root && SelectedPaths?.Invoke() is { Count: > 0 } paths)
         {
-            Variants.ShowParts(draft, paths, editParts);
+            Variants.ShowParts(partsDocument, root, paths, editParts);
         }
         else
         {
@@ -435,6 +435,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
 
     private ModelNodeViewModel? _node;
     private Document? _document;
+    private Block? _root; // of the outline: the model, or the block of a tab
     private (Block Root, DocumentStatistics Statistics)? _known;
 
     /// <summary>
@@ -445,6 +446,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
     {
         _known = (root, statistics);
         _document = document;
+        _root = root;
     }
 
     /// <summary>

@@ -149,19 +149,6 @@
                   </ItemsControl>
                 </Border>
               </StackPanel>
-              <StackPanel Classes="group">
-                <TextBlock Classes="label" Text="BLOCKS" />
-                <Border Classes="rows"><StackPanel>
-                  <Border Classes="row"><Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                      <TextBlock Text="Apply changes to blocks at once" />
-                      <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap"
-                                 Text="A block opened in its tab changes in the model as it is edited, its edits undone with those of the model, without Save Block or Discard Changes. Off, the tab edits a copy, saved into the model by Save Block in one step, after a check of what it would break. For the tabs opened from now on." />
-                    </StackPanel>
-                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding AppliesBlockEditsAtOnce}" OnContent="{x:Null}" OffContent="{x:Null}" />
-                  </Grid></Border>
-                </StackPanel></Border>
-              </StackPanel>
             </StackPanel>
           </ScrollViewer>
         </DockPanel>

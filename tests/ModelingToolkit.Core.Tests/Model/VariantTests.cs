@@ -126,7 +126,7 @@ public sealed class VariantTests
     }
 
     [Fact]
-    public void A_copy_of_a_reference_keeps_its_choices_and_a_block_draft_saves_them()
+    public void A_copy_of_a_reference_keeps_its_choices()
     {
         var reference = new BlockReference(_armchair, Transform.Identity)
         {
@@ -135,18 +135,8 @@ public sealed class VariantTests
         _document.Root.Entities.Add(reference);
 
         var copy = (BlockReference)TransformCommands.Duplicate(reference, Transform.Translation(1000, 0, 0));
+
         Assert.Equal("Velvet", copy.Variants["Covering"]);
-
-        var session = new EditSession(_document);
-        using var draft = new BlockDraft(_document, _armchair);
-        IReadOnlyList<VariantSet> more =
-            [.. draft.Copy.Root.VariantSets, new VariantSet("Legs", [VariantOption.AsItIs("Oak")])];
-        draft.Session.Execute(new SetVariantSetsCommand("Add set", draft.Copy.Root, more));
-        draft.Save(session);
-
-        Assert.Equal(["Covering", "Legs"], _armchair.VariantSets.Select(set => set.Name));
-        session.Undo();
-        Assert.Equal(["Covering"], _armchair.VariantSets.Select(set => set.Name));
     }
 
     [Fact]
@@ -230,40 +220,5 @@ public sealed class VariantTests
         wardrobe.VariantSets = [wardrobe.VariantSets[0] with { Options = [VariantOption.AsItIs("All")] }];
         Assert.Equal(new Point3d(0, 0, 1000), first.GetBoundingBox().Min);
         Assert.Equal(new Point3d(11, 1, 1100), first.GetBoundingBox().Max);
-    }
-
-    [Fact]
-    public void A_block_draft_hides_its_own_copies_of_the_parts_and_saves_the_parts_it_hides_as_those_of_the_block()
-    {
-        var door = new Block("Door");
-        door.Entities.Add(new MeshEntity([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], [new(0, 1, 2)]));
-        var hinged = new BlockReference(door, Transform.Identity);
-        _armchair.Entities.Add(hinged);
-        _document.Blocks.Add(door);
-        _armchair.VariantSets =
-        [
-            new VariantSet("Doors", [VariantOption.AsItIs("Hinged"),
-                new VariantOption("Open", new Dictionary<Material, Material>()) { Hidden = [[hinged]] }]),
-        ];
-        var session = new EditSession(_document);
-        using var draft = new BlockDraft(_document, _armchair);
-        Block copy = draft.Copy.Root;
-        Entity hingedCopy = copy.Entities.Single(entity => entity is BlockReference);
-        Assert.Same(hingedCopy, Assert.Single(copy.VariantSets[0].Options[1].Hidden)[0]);
-
-        // A sliding door added in the copy, hidden by the first option.
-        var slidingCopy = new BlockReference(copy.Entities.OfType<BlockReference>().First().Block, Transform.Translation(0, 0, 50));
-        draft.Session.Execute(new AddEntityCommand("Add", copy, slidingCopy));
-        VariantSet set = copy.VariantSets[0];
-        draft.Session.Execute(new SetVariantSetsCommand("Hide", copy,
-            [set with { Options = [set.Options[0] with { Hidden = [[slidingCopy]] }, set.Options[1]] }]));
-        draft.Save(session);
-
-        VariantSet saved = _armchair.VariantSets[0];
-        BlockReference sliding = _armchair.Entities.OfType<BlockReference>().Single(reference => !ReferenceEquals(reference, hinged));
-        Assert.Same(sliding, Assert.Single(saved.Options[0].Hidden)[0]);
-        Assert.Same(hinged, Assert.Single(saved.Options[1].Hidden)[0]);
-        session.Undo();
-        Assert.Empty(_armchair.VariantSets[0].Options[0].Hidden);
     }
 }

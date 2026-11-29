@@ -80,7 +80,6 @@ public partial class MainWindow : Window
             viewModel.FileDialogs = new StorageProviderFileDialogs(this);
             viewModel.ShowSimplify = simplify => new SimplifyWindow { DataContext = simplify }.ShowDialog(this);
             viewModel.AskToSave = name => new SaveChangesWindow(name).ShowDialog<SaveChoice>(this);
-            viewModel.AskToSaveBlock = (name, breaks) => new SaveBlockWindow(name, breaks).ShowDialog<BlockSaveChoice>(this);
             viewModel.ActiveWorkspace.ModelTree.ConfirmDelete = (what, count) => new ConfirmDeleteWindow(what, count).ShowDialog<bool>(this);
         }
     }
@@ -103,7 +102,7 @@ public partial class MainWindow : Window
     {
         base.OnClosing(e);
         if (!e.Cancel && !_closeConfirmed && DataContext is MainWindowViewModel viewModel &&
-            (viewModel.IsBusy || viewModel is { AsksToSaveOnClose: true, HasChangesToSave: true }))
+            (viewModel.IsBusy || viewModel is { AsksToSaveOnClose: true, IsModified: true }))
         {
             e.Cancel = true;
             _ = ConfirmCloseAsync(viewModel);

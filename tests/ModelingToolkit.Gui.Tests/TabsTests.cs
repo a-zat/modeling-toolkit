@@ -34,9 +34,7 @@ public sealed class TabsTests : IDisposable
 
         Assert.True(_viewModel.HasTabs);
         WorkspaceViewModel block = _viewModel.ActiveWorkspace;
-        Assert.Same(_left.Block, block.Block);
-        Assert.NotNull(block.Draft); // a copy, saved into the model by Save Block
-        Assert.Same(block.Draft.Copy.Root, block.Root);
+        Assert.Same(_left.Block, block.Root); // the block itself, edited where it is placed
         Assert.Equal("Part", block.Title);
         Assert.Equal("Model › Left", block.Trail);
         Assert.True(block.CanClose);
@@ -109,181 +107,88 @@ public sealed class TabsTests : IDisposable
     }
 
     [Fact]
-    public async Task TheTabOfABlockEditsACopyUndoneThereAndSavedIntoTheModelInOneStep()
+    public async Task TheTabOfABlockEditsTheBlockItselfUndoneWithTheModel()
     {
         await OpenParts();
         Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
         WorkspaceViewModel block = _viewModel.ActiveWorkspace;
-        block.ModelTree.SelectCommand.Execute(new Entity[] { block.Root!.Entities[0] });
-
-        _viewModel.DeleteCommand.Execute(null);
-
-        Assert.Empty(block.Root.Entities);
-        Assert.Same(_box, Assert.Single(_left.Block.Entities)); // the model is as it was
-        Assert.Equal("Part*", block.Title);
-        Assert.True(_viewModel.CanUndo);
-        Assert.True(_viewModel.CanSaveBlock);
-        Assert.False(_viewModel.IsModified);
-
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
-
-        Assert.Empty(_left.Block.Entities);
-        Assert.Equal("Part", block.Title);
-        Assert.False(_viewModel.CanSaveBlock);
-        Assert.True(_viewModel.IsModified);
-        _viewModel.ActiveWorkspace = Model;
-        _viewModel.UndoCommand.Execute(null); // the saving, one step in the model
-        Assert.Same(_box, Assert.Single(_right.Block.Entities));
-    }
-
-    [Fact]
-    public async Task WithTheEditsAppliedAtOnceTheTabEditsTheModelItself()
-    {
-        await OpenParts();
-        _viewModel.AppliesBlockEditsAtOnce = true;
-        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        WorkspaceViewModel block = _viewModel.ActiveWorkspace;
-        Assert.Null(block.Draft);
-        Assert.Same(_left.Block, block.Root);
+        Assert.Same(_viewModel.Session, block.Session);
         block.ModelTree.SelectCommand.Execute(new Entity[] { _box });
 
         _viewModel.DeleteCommand.Execute(null);
 
-        Assert.Empty(_right.Block.Entities);
-        Assert.False(_viewModel.HasDraft);
+        Assert.Empty(_right.Block.Entities); // every placement of the block at once
+        Assert.True(_viewModel.IsModified);
+        _viewModel.ActiveWorkspace = Model;
         _viewModel.UndoCommand.Execute(null);
         Assert.Same(_box, Assert.Single(_right.Block.Entities));
     }
 
     [Fact]
-    public async Task WhatSavingWouldBreakIsAskedAndGoingBackSavesNothing()
-    {
-        await OpenParts();
-        var anchor = new AnchorEntity(Transform.Identity) { Name = "Seat" };
-        _viewModel.Edit(new Core.Editing.AddEntityCommand("Add", _left.Block, anchor));
-        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        WorkspaceViewModel block = _viewModel.ActiveWorkspace;
-        block.Draft!.Session.Execute(new Core.Editing.DeleteCommand(block.Root!.Entities[1]));
-        var asked = new List<string>();
-        BlockSaveChoice answer = BlockSaveChoice.BackToDraft;
-        _viewModel.AskToSaveBlock = (name, breaks) =>
-        {
-            asked.Add($"{name}: {string.Join(" ", breaks)}");
-            return Task.FromResult(answer);
-        };
-
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
-
-        Assert.Equal(["Part: The anchor Seat is taken away."], asked);
-        Assert.Contains(anchor, _left.Block.Entities);
-        answer = BlockSaveChoice.Discard;
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
-        Assert.Contains(anchor, _left.Block.Entities);
-        Assert.Equal(2, block.Root!.Entities.Count); // shown again as in the model
-        Assert.False(_viewModel.CanSaveBlock);
-    }
-
-    [Fact]
-    public async Task ClosingATabWithChangesAsksWhetherToSaveThem()
-    {
-        await OpenParts();
-        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        WorkspaceViewModel block = _viewModel.ActiveWorkspace;
-        block.Draft!.Session.Execute(new Core.Editing.DeleteCommand(block.Root!.Entities[0]));
-        SaveChoice answer = SaveChoice.Cancel;
-        _viewModel.AskToSave = _ => Task.FromResult(answer);
-
-        await _viewModel.CloseCommand.ExecuteAsync(block);
-        Assert.Contains(block, _viewModel.Workspaces);
-
-        answer = SaveChoice.Save;
-        await _viewModel.CloseCommand.ExecuteAsync(block);
-
-        Assert.DoesNotContain(block, _viewModel.Workspaces);
-        Assert.Empty(_left.Block.Entities);
-    }
-
-    [Fact]
-    public async Task ANewBlockOpensEmptyInItsTabAndIsAddedWhenSaved()
+    public async Task ANewBlockOpensEmptyInItsTabAndUndoingTakesItAwayWithTheTab()
     {
         await OpenParts();
 
         Model.ModelTree.AddBlockCommand.Execute(Model.ModelTree.Model);
 
         WorkspaceViewModel added = _viewModel.ActiveWorkspace;
-        Assert.Equal("New block*", added.Title);
+        Assert.Equal("New block", added.Title);
         Assert.Empty(added.Root!.Entities);
-        Assert.Single(_viewModel.Document!.Blocks); // not yet
-        added.Draft!.Session.Execute(new Core.Editing.AddEntityCommand("Add", added.Root,
-            new BrepEntity(_kernel, _kernel.MakeBox(5, 5, 5))));
-
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
-
-        Block made = Assert.Single(_viewModel.Document.Blocks, block => block.Name == "New block");
+        Block made = Assert.Single(_viewModel.Document!.Blocks, block => block.Name == "New block");
+        Assert.Same(made, added.Root);
         Assert.Same(made, ((BlockReference)_viewModel.Document.Root.Entities[^1]).Block);
-        Assert.Same(made, added.Block);
         _viewModel.ActiveWorkspace = Model;
         _viewModel.UndoCommand.Execute(null); // the new block, taken away: its tab closes
 
         Assert.Same(Model, Assert.Single(_viewModel.Workspaces));
+        Assert.DoesNotContain(made, _viewModel.Document.Blocks);
     }
 
     [Fact]
-    public async Task ANewBlockDiscardedLeavesNothing()
-    {
-        await OpenParts();
-        Model.ModelTree.AddBlockCommand.Execute(Model.ModelTree.Model);
-
-        _viewModel.DiscardBlockCommand.Execute(null);
-
-        Assert.Same(Model, Assert.Single(_viewModel.Workspaces));
-        Assert.Single(_viewModel.Document!.Blocks);
-        Assert.False(_viewModel.Session!.CanUndo);
-    }
-
-    [Fact]
-    public async Task ABlockOpenedFromTheTabOfAnotherIsSavedIntoItsCopyAndClosesWithIt()
+    public async Task ABlockOpenedFromTheTabOfAnotherIsTheBlockOfTheModel()
     {
         await OpenParts(inRoom: true);
         Block room = _viewModel.Document!.Blocks.Single(block => block.Name == "Room");
         _viewModel.Open(room, "Model › Room");
         WorkspaceViewModel roomTab = _viewModel.ActiveWorkspace;
-        var copyOfLeft = (BlockReference)roomTab.Root!.Entities[0];
 
         roomTab.ModelTree.OpenCommand!.Execute(roomTab.ModelTree.Roots[0]);
 
         WorkspaceViewModel part = _viewModel.ActiveWorkspace;
-        Assert.Same(copyOfLeft.Block, part.Block);
-        Assert.Same(roomTab.Draft!.Copy, part.Source);
-        part.Draft!.Session.Execute(new Core.Editing.DeleteCommand(part.Root!.Entities[0]));
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
-        Assert.Empty(copyOfLeft.Block.Entities); // in the copy of the room
-        Assert.Same(_box, Assert.Single(_right.Block.Entities)); // not yet in the model
-        Assert.True(roomTab.Draft.IsModified);
-
-        _viewModel.DiscardBlockCommand.Execute(null); // not of the part, saved; of the room:
-        _viewModel.ActiveWorkspace = roomTab;
-        _viewModel.DiscardBlockCommand.Execute(null);
-
-        Assert.DoesNotContain(part, _viewModel.Workspaces);
+        Assert.Same(_left.Block, part.Root);
+        _viewModel.Edit(new Core.Editing.DeleteCommand(_box));
+        Assert.Empty(_right.Block.Entities);
+        _viewModel.CloseCommand.Execute(roomTab);
+        Assert.Contains(part, _viewModel.Workspaces); // a tab of its own
     }
 
     [Fact]
-    public async Task AnImportGoesWhereTheDocumentIsWorkedOnInTheCopyOfTheBlockShown()
+    public async Task AnImportInTheTabOfABlockGoesIntoTheBlock()
     {
         await OpenParts();
         Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
-        WorkspaceViewModel block = _viewModel.ActiveWorkspace;
         int blocks = _viewModel.Document!.Blocks.Count;
 
         await _viewModel.ImportAsync(_path); // the parts again
 
-        Assert.Equal(2, block.Root!.Entities.Count);
-        Assert.Same(_box, Assert.Single(_left.Block.Entities)); // the model is as it was
-        Assert.Equal(blocks, _viewModel.Document.Blocks.Count);
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
         Assert.Equal(2, _left.Block.Entities.Count);
         Assert.True(_viewModel.Document.Blocks.Count > blocks); // those it brought
+    }
+
+    [Fact]
+    public async Task WhatIsCopiedInTheModelIsPastedInTheTabOfABlock()
+    {
+        await OpenParts();
+        var loose = new BrepEntity(_kernel, _kernel.MakeBox(5, 5, 5)) { Name = "Loose" };
+        _viewModel.Edit(new Core.Editing.AddEntityCommand("Add", _viewModel.Document!.Root, loose));
+        Model.ModelTree.SelectCommand.Execute(new Entity[] { loose });
+        _viewModel.CopyCommand.Execute(null);
+        Model.ViewInputCommand.Execute(Click(_left, clicks: 2));
+
+        Assert.True(_viewModel.CanPaste);
+        _viewModel.PasteCommand.Execute(null);
+
+        Assert.Contains(_left.Block.Entities, entity => entity.Name == "Loose");
     }
 
     [Fact]
@@ -402,7 +307,6 @@ public sealed class TabsTests : IDisposable
         Assert.Same(oak, row.Replaced);
         row.Choices.Single(choice => choice.Value == walnut).Choose!.Execute(null);
         Assert.Equal("Dark", variants.Preview["Finish"]);
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
 
         VariantSet saved = Assert.Single(_left.Block.VariantSets);
         Assert.Equal("Finish", saved.Name);
@@ -440,7 +344,6 @@ public sealed class TabsTests : IDisposable
         row = Assert.Single(tab.Properties.Variants.Parts);
         Assert.Equal([true, false], row.Options.Select(option => option.IsShown));
         Assert.Equal(second, tab.Properties.Variants.Preview.Values.Single()); // the view shows the option changed
-        await _viewModel.SaveBlockCommand.ExecuteAsync(null);
         Assert.Equal([_left], Assert.Single(room.VariantSets[0].Options[1].Hidden));
         Assert.Empty(room.VariantSets[0].Options[0].Hidden);
         tab.ModelTree.SelectedNode = tab.ModelTree.Model; // the sets of the block, each option with what it hides

@@ -66,11 +66,12 @@ public sealed partial class VariantsViewModel : ObservableObject
     /// The options of the sets of variants of the block of a tab that show parts of it, selected there, each by its
     /// path from the block.
     /// </summary>
-    public void ShowParts(Document document, IReadOnlyList<IReadOnlyList<Entity>> paths, Func<IEditCommand, bool> edit)
+    public void ShowParts(Document document, Block block, IReadOnlyList<IReadOnlyList<Entity>> paths,
+        Func<IEditCommand, bool> edit)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(paths);
-        Block block = document.Root;
         _document = document;
         _block = block;
         _edit = edit;

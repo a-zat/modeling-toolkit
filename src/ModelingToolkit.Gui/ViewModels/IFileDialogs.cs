@@ -22,15 +22,3 @@ public enum SaveChoice
     DontSave,
 }
 
-/// <summary>What to do with a block whose saving would break something in the model.</summary>
-public enum BlockSaveChoice
-{
-    /// <summary>Go back to the draft, unsaved, to change it.</summary>
-    BackToDraft,
-
-    /// <summary>Save it all the same.</summary>
-    Save,
-
-    /// <summary>Drop its changes.</summary>
-    Discard,
-}

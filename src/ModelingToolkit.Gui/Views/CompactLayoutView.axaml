@@ -177,14 +177,6 @@
         <!-- The tabs of the workspaces, when blocks are open besides the model. -->
         <Border DockPanel.Dock="Top" Classes="tabBar" IsVisible="{Binding HasTabs}">
           <DockPanel>
-          <!-- A block edited in a copy is saved into the model, or its changes dropped. -->
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" Margin="8,0,0,4"
-                      VerticalAlignment="Center" IsVisible="{Binding HasDraft}">
-            <Button Classes="tabAction" Content="Discard Changes" Command="{Binding DiscardBlockCommand}"
-                    ToolTip.Tip="Show the block again as it is in the model" />
-            <Button Classes="tabAction accent" Content="Save Block" Command="{Binding SaveBlockCommand}"
-                    ToolTip.Tip="Save the changes of the block into the model, as one step to undo there" />
-          </StackPanel>
           <ListBox Classes="tabs" ItemsSource="{Binding Workspaces}" SelectedItem="{Binding ActiveWorkspace}">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate>

@@ -64,8 +64,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             new("Paste", PasteCommand, Gesture: Shortcut("V")),
             new("Delete", DeleteCommand),
             new("Delete Guides", DeleteGuidesCommand),
-            new("Save Block", SaveBlockCommand),
-            new("Discard Block Changes", DiscardBlockCommand),
             new("Walk", ToggleWalkCommand),
             new("Fit All", FitAllCommand),
             new("Top View", ShowViewCommand, StandardView.Top),
@@ -144,12 +142,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return workspace;
     }
 
-    // The session that edits a document: that of the file, or that of the draft whose copy it is.
-    private EditSession? SessionOf(Document? document) =>
-        document is null ? null
-        : ReferenceEquals(document, Document) ? Session
-        : Workspaces.FirstOrDefault(workspace => ReferenceEquals(workspace.Draft?.Copy, document))?.Session;
-
     // Shows a workspace, made by a function, in a tab of its own.
     private void Add(WorkspaceViewModel workspace)
     {
@@ -159,204 +151,70 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Opens a block, of the document or of the copy of another block, in a tab of its own, or shows the tab it is open
-    /// in: on a copy saved into its document by Save Block, or on the block itself when the edits apply at once.
+    /// Opens a block of the document in a tab of its own, or shows the tab it is open in. The tab edits the block itself:
+    /// its edits show at once wherever the block is placed, and undo with the others of the document.
     /// </summary>
     /// <param name="trail">Where it is opened from, by name, for the label of its tab: "Model › Room › Table".</param>
     public void Open(Block block, string trail)
     {
         ArgumentNullException.ThrowIfNull(block);
-        if (Workspaces.FirstOrDefault(open => ReferenceEquals(open.Block, block)) is { } shown)
+        if (Workspaces.FirstOrDefault(open => ReferenceEquals(open.Root, block)) is { } shown)
         {
             ActiveWorkspace = shown;
             return;
         }
-        if (block.Document is not { } document || SessionOf(document) is not { } session)
+        if (Session is not { } session || !ReferenceEquals(block.Document, session.Document))
         {
             return;
         }
         WorkspaceViewModel workspace = NewWorkspace();
         workspace.Trail = trail;
-        if (AppliesBlockEditsAtOnce)
-        {
-            workspace.Show(session, block, DocumentStatistics.Of(document, block));
-        }
-        else
-        {
-            workspace.Show(new BlockDraft(document, block));
-        }
+        workspace.Show(session, block, DocumentStatistics.Of(session.Document, block));
         Add(workspace);
     }
 
     /// <summary>
-    /// Starts a new block, with a reference to it at the origin of a block, the model or another: it opens empty in a
-    /// tab of its own, added when it is saved, or at once when the edits apply at once.
+    /// Starts a new block, empty, with a reference to it at the origin of a block, the model or another, and opens it in
+    /// a tab of its own.
     /// </summary>
     /// <param name="trail">Where it is made from, by name: "Model › Room".</param>
     public void NewBlock(Block into, string trail)
     {
         ArgumentNullException.ThrowIfNull(into);
-        if (into.Document is not { } document || SessionOf(document) is not { } session || IsBusy)
+        if (Session is not { } session || !ReferenceEquals(into.Document, session.Document) || IsBusy)
         {
             return;
         }
         const string name = "New block";
-        if (AppliesBlockEditsAtOnce)
-        {
-            var command = new NewBlockCommand(document, into, name);
-            try
-            {
-                session.Execute(command);
-            }
-            catch (EditRefusedException exception)
-            {
-                StatusMessage = exception.Message;
-                return;
-            }
-            Open(command.Reference.Block, $"{trail} › {name}");
-            return;
-        }
-        WorkspaceViewModel workspace = NewWorkspace();
-        workspace.Trail = $"{trail} › {name}";
-        workspace.Show(BlockDraft.ForNew(document, into, name));
-        Add(workspace);
-    }
-
-    /// <summary>Whether the project, or the draft of a block open, has changes not saved.</summary>
-    public bool HasChangesToSave => IsModified || Workspaces.Any(workspace => workspace.Draft is { IsModified: true });
-
-    /// <summary>Whether the tab shown has a draft with changes to save into the model.</summary>
-    public bool CanSaveBlock => ActiveWorkspace.Draft is { IsModified: true } && !IsBusy;
-
-    /// <summary>Whether the tab shown edits a draft, which Save Block and Discard Changes act on.</summary>
-    public bool HasDraft => ActiveWorkspace.Draft is not null;
-
-    /// <summary>
-    /// Asks what to do with a block whose saving breaks something in the model, given its name and what breaks, one
-    /// line each.
-    /// </summary>
-    public Func<string, IReadOnlyList<string>, Task<BlockSaveChoice>>? AskToSaveBlock { get; set; }
-
-    /// <summary>
-    /// Saves the draft of the tab shown into its document, as one step to undo there; when that would break something,
-    /// what is asked first.
-    /// </summary>
-    [RelayCommand(CanExecute = nameof(CanSaveBlock))]
-    private async Task SaveBlock() => await SaveBlockAsync(ActiveWorkspace);
-
-    // Whether the draft of a workspace is saved, or was dropped as asked; false when it was not, as asked or refused.
-    private async Task<bool> SaveBlockAsync(WorkspaceViewModel workspace)
-    {
-        if (workspace.Draft is not { } draft || SessionOf(draft.Document) is not { } session)
-        {
-            return false;
-        }
-        string name = draft.Copy.Root.Name;
-        if (draft.Breaks() is { Count: > 0 } breaks && AskToSaveBlock is { } ask)
-        {
-            switch (await ask(name, breaks))
-            {
-                case BlockSaveChoice.Discard:
-                    Discard(workspace);
-                    return true;
-                case BlockSaveChoice.Save:
-                    break;
-                default:
-                    return false;
-            }
-        }
+        var command = new NewBlockCommand(session.Document, into, name);
         try
         {
-            draft.Save(session);
+            session.Execute(command);
         }
-        catch (Exception exception) when (exception is EditRefusedException or InvalidOperationException)
+        catch (EditRefusedException exception)
         {
-            StatusMessage = $"{name} could not be saved: {exception.Message}";
-            return false;
-        }
-        StatusMessage = $"{name} saved into the model.";
-        OnEditingChanged();
-        return true;
-    }
-
-    /// <summary>Drops the changes of the draft of the tab shown: a block is shown again as it is in the model, a new block closed.</summary>
-    [RelayCommand]
-    private void DiscardBlock() => Discard(ActiveWorkspace);
-
-    private void Discard(WorkspaceViewModel workspace)
-    {
-        if (workspace.Draft is not { } draft)
-        {
+            StatusMessage = exception.Message;
             return;
         }
-        foreach (WorkspaceViewModel opened in OpenedFrom(workspace))
-        {
-            Remove(opened); // on the copy dropped
-        }
-        if (draft.Original is { } block)
-        {
-            workspace.Show(new BlockDraft(draft.Document, block));
-        }
-        else
+        Open(command.Reference.Block, $"{trail} › {name}");
+    }
+
+    /// <summary>Closes the tab of a block; the model stays. The model is shown if the tab was the one shown.</summary>
+    [RelayCommand]
+    private void Close(WorkspaceViewModel? workspace)
+    {
+        if (workspace is { CanClose: true })
         {
             Remove(workspace);
         }
-        OnEditingChanged();
     }
 
-    // The tabs of the blocks of the copy of a draft, and those opened from them.
-    private List<WorkspaceViewModel> OpenedFrom(WorkspaceViewModel workspace) =>
-        workspace.Draft is not { } draft ? [] :
-        [.. Workspaces.Where(open => ReferenceEquals(open.Source, draft.Copy)).SelectMany(open => OpenedFrom(open).Append(open))];
-
-    /// <summary>
-    /// Closes the tab of a block, and those opened from it, asking for each with changes whether to save them first; the
-    /// model stays. The model is shown if the tab was the one shown.
-    /// </summary>
-    [RelayCommand]
-    private Task Close(WorkspaceViewModel? workspace) => workspace is null ? Task.CompletedTask : CloseAsync(workspace);
-
-    // Whether the tab is closed: false when the question is cancelled, or saving goes back to the draft.
-    private async Task<bool> CloseAsync(WorkspaceViewModel workspace)
-    {
-        if (!workspace.CanClose || !Workspaces.Contains(workspace))
-        {
-            return false;
-        }
-        foreach (WorkspaceViewModel opened in OpenedFrom(workspace))
-        {
-            if (!await CloseAsync(opened))
-            {
-                return false;
-            }
-        }
-        if (workspace.Draft is { IsModified: true } draft && AskToSave is { } ask)
-        {
-            ActiveWorkspace = workspace;
-            switch (await ask(draft.Copy.Root.Name))
-            {
-                case SaveChoice.Save when !await SaveBlockAsync(workspace):
-                    return false;
-                case SaveChoice.Save or SaveChoice.DontSave:
-                    break;
-                default:
-                    return false;
-            }
-        }
-        Remove(workspace);
-        return true;
-    }
-
-    // Takes a tab away, with those opened from it, showing the model if it was the one shown.
+    // Takes a tab away, showing the model if it was the one shown.
     private void Remove(WorkspaceViewModel workspace)
     {
         if (ReferenceEquals(workspace, Workspaces[0]) || !Workspaces.Contains(workspace))
         {
             return;
-        }
-        foreach (WorkspaceViewModel opened in OpenedFrom(workspace))
-        {
-            Remove(opened);
         }
         if (ReferenceEquals(workspace, ActiveWorkspace))
         {
@@ -511,9 +369,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CanDelete));
         OnPropertyChanged(nameof(CanCopy));
         OnPropertyChanged(nameof(CanPaste));
-        OnPropertyChanged(nameof(CanSaveBlock));
-        OnPropertyChanged(nameof(HasDraft));
-        SaveBlockCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
         PasteCommand.NotifyCanExecuteChanged();
@@ -584,23 +439,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public Func<string, Task<SaveChoice>>? AskToSave { get; set; }
 
     /// <summary>
-    /// Whether the project can be closed: the tabs of its blocks are closed, their changes saved into the model or
-    /// dropped as asked, and it has no changes, or they are saved or dropped as asked; false when a question is
-    /// cancelled, or the project is not saved after all.
+    /// Whether the project can be closed: it has no changes, or they are saved or dropped as asked; false when the
+    /// question is cancelled, or the project is not saved after all.
     /// </summary>
     public async Task<bool> ConfirmCloseAsync()
     {
         if (!AsksToSaveOnClose)
         {
             return true;
-        }
-        // The blocks first, which may be saved into the model.
-        foreach (WorkspaceViewModel block in Workspaces.Skip(1).Reverse().ToArray())
-        {
-            if (Workspaces.Contains(block) && !await CloseAsync(block))
-            {
-                return false;
-            }
         }
         if (!IsModified || AskToSave is not { } ask)
         {
@@ -882,13 +728,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public partial bool UseGlb { get; set; }
 
     /// <summary>
-    /// Whether a block opened in its tab is edited in the model at once, rather than in a copy that Save Block saves
-    /// into it; for the tabs opened from then on.
-    /// </summary>
-    [ObservableProperty]
-    public partial bool AppliesBlockEditsAtOnce { get; set; }
-
-    /// <summary>
     /// Whether the 3D view turns with the middle button and pans with Shift and it, as with a mouse, a drag with the
     /// left button selecting in a window; otherwise, as on a trackpad, the left button turns it, a drag with Command
     /// selects in a window.
@@ -939,7 +778,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _settings = settings;
             UseGlb = settings.UseGlb;
-            AppliesBlockEditsAtOnce = settings.ApplyBlockEditsAtOnce;
             OrbitsWithMiddleButton = settings.MiddleButtonOrbits;
             foreach (SnapOptionViewModel option in SnapOptions)
             {
@@ -981,7 +819,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         base.OnPropertyChanged(e);
         if (_applyingSettings || _settingsStore is null || e.PropertyName is not (nameof(UseGlb)
-                or nameof(AppliesBlockEditsAtOnce) or nameof(OrbitsWithMiddleButton) or nameof(Snaps) or nameof(IsDark)
+                or nameof(OrbitsWithMiddleButton) or nameof(Snaps) or nameof(IsDark)
                 or nameof(RenderStyle) or nameof(DisplayMode) or nameof(IsPerspective) or nameof(IsGridVisible)
                 or nameof(HighlightsHover)
                 or nameof(TimeOfDay) or nameof(Latitude) or nameof(NorthAngle) or nameof(Collisions) or nameof(Gravity) or nameof(ShowsUsable)
@@ -993,7 +831,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
         _settings = _settings with
         {
-            UseGlb = UseGlb, ApplyBlockEditsAtOnce = AppliesBlockEditsAtOnce, MiddleButtonOrbits = OrbitsWithMiddleButton,
+            UseGlb = UseGlb, MiddleButtonOrbits = OrbitsWithMiddleButton,
             Snaps = Snaps, DarkTheme = IsDark, RenderStyle = RenderStyle, DisplayMode = DisplayMode,
             Perspective = IsPerspective, Grid = IsGridVisible, HoverHighlight = HighlightsHover, TimeOfDay = TimeOfDay, Latitude = Latitude,
             NorthAngle = NorthAngle, Collisions = Collisions, Gravity = Gravity, ShowUsable = ShowsUsable, SunDate = SunDate is { } day ? DateOnly.FromDateTime(day) : null,
@@ -1380,13 +1218,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             StatusMessage = warnings.Count == 0
                 ? $"Saved {name} ({writer.FormatName})."
                 : $"Saved {name} ({writer.FormatName}), with {warnings.Count} warning(s): {warnings[0]}";
-            // The file holds the model: the drafts of the blocks are saved into it by Save Block.
-            if (Workspaces.Count(workspace => workspace.Draft is { IsModified: true }) is > 0 and var drafts)
-            {
-                StatusMessage += drafts == 1
-                    ? " A block open has changes not saved into the model: Save Block saves them."
-                    : $" {drafts} blocks open have changes not saved into the model: Save Block saves them.";
-            }
             StatusDetails = warnings.Count > 0 ? string.Join(Environment.NewLine, warnings) : null;
         }
         catch (OperationCanceledException)
