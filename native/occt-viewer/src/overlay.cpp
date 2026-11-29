@@ -21,7 +21,9 @@
 namespace {
 
 // In device-independent units.
-constexpr double marker_scale = 3.0;
+constexpr double marker_radius = 6.0;  // half the size of a marker
+constexpr double marker_stroke = 2.0;  // the width of the lines of rings, crosses and pluses
+constexpr double marker_edge = 1.5;    // the width of the white edge
 constexpr double label_height = 12.0;
 
 bool finite(const double* values, int count) {
@@ -37,27 +39,49 @@ std::optional<Quantity_Color> color_of(const float* values) {
     return Quantity_Color(values[0], values[1], values[2], Quantity_TOC_sRGB);
 }
 
-Aspect_TypeOfMarker marker_type(mtk_viewer_marker_shape shape) {
+// Whether a pixel, at (x, y) from the centre of a marker with y up, is in its shape, of a radius in pixels, with
+// strokes of a width, the whole grown by a margin: the white edge is the shape grown by its width.
+bool in_shape(mtk_viewer_marker_shape shape, double x, double y, double radius, double stroke, double grow) {
+    const double half_stroke = stroke / 2 + grow;
+    const double reach = radius + grow;
+    const double distance = std::hypot(x, y);
     switch (shape) {
     case MTK_VIEWER_MARKER_CIRCLE:
-        return Aspect_TOM_RING1;
+        return std::abs(distance - (radius - stroke / 2)) <= half_stroke;
     case MTK_VIEWER_MARKER_CROSS:
-        return Aspect_TOM_X;
+        return std::max(std::abs(x), std::abs(y)) <= reach * 0.75 &&
+               std::min(std::abs(x - y), std::abs(x + y)) / std::sqrt(2.0) <= half_stroke;
     case MTK_VIEWER_MARKER_PLUS:
-        return Aspect_TOM_PLUS;
+        return std::max(std::abs(x), std::abs(y)) <= reach && std::min(std::abs(x), std::abs(y)) <= half_stroke;
+    case MTK_VIEWER_MARKER_SQUARE:
+        return std::max(std::abs(x), std::abs(y)) <= radius * 0.8 + grow;
+    case MTK_VIEWER_MARKER_DIAMOND:
+        return std::abs(x) + std::abs(y) <= radius * 0.95 + grow * std::sqrt(2.0);
+    case MTK_VIEWER_MARKER_TRIANGLE: {
+        // Pointing up, its centre at the centre of the marker: inside its three sides, each grown by the margin.
+        const double r = radius * 1.15;
+        const double sides[3][2] = {{0.0, -1.0}, {0.8660254, 0.5}, {-0.8660254, 0.5}};
+        return std::all_of(std::begin(sides), std::end(sides), [&](const double* side) {
+            return side[0] * x + side[1] * y <= r / 2 + grow;
+        });
+    }
+    case MTK_VIEWER_MARKER_TARGET:
+        return std::abs(distance - radius * 0.7) <= half_stroke ||
+               (std::max(std::abs(x), std::abs(y)) <= reach && std::min(std::abs(x), std::abs(y)) <= half_stroke);
     default:
-        return Aspect_TOM_BALL;
+        return distance <= radius * 0.85 + grow;
     }
 }
 
-// A square, or a square on its corner, of a size in pixels, as the bitmap of a marker: rows from the top, a bit per pixel.
-occ::handle<Graphic3d_AspectMarker3d> bitmap_marker(bool diamond, int size, const Quantity_Color& color) {
+// A marker as a bitmap of a size in pixels: rows from the top, a bit per pixel.
+occ::handle<Graphic3d_AspectMarker3d> bitmap_marker(mtk_viewer_marker_shape shape, int size, double radius,
+                                                    double stroke, double grow, const Quantity_Color& color) {
     const int row = (size + 7) / 8;
     occ::handle<NCollection_HArray1<uint8_t>> bits = new NCollection_HArray1<uint8_t>(0, row * size - 1, 0);
     const double half = (size - 1) / 2.0;
     for (int y = 0; y < size; ++y) {
         for (int x = 0; x < size; ++x) {
-            if (!diamond || std::abs(x - half) + std::abs(y - half) <= half + 0.5) {
+            if (in_shape(shape, x - half, half - y, radius, stroke, grow)) {
                 bits->ChangeValue(y * row + x / 8) |= static_cast<uint8_t>(0x80 >> (x % 8));
             }
         }
@@ -99,7 +123,7 @@ std::optional<mtk::Overlay> mtk::make_overlay(const mtk_viewer_overlay& overlay,
         const mtk_viewer_overlay_marker& marker = overlay.markers[i];
         const std::optional<Quantity_Color> color = color_of(marker.color);
         if (!finite(marker.point, 3) || !color || marker.shape < MTK_VIEWER_MARKER_DOT ||
-            marker.shape > MTK_VIEWER_MARKER_DIAMOND) {
+            marker.shape > MTK_VIEWER_MARKER_TARGET) {
             error = "A marker of the overlay needs a finite point, a colour from 0 to 1 and a shape.";
             return std::nullopt;
         }
@@ -146,23 +170,17 @@ void mtk::OverlayObject::Compute(const occ::handle<PrsMgr_PresentationManager>&,
     for (const Overlay::Marker& marker : overlay_.markers) {
         occ::handle<Graphic3d_ArrayOfPoints> point = new Graphic3d_ArrayOfPoints(1);
         point->AddVertex(marker.point);
-        if (marker.shape == MTK_VIEWER_MARKER_SQUARE || marker.shape == MTK_VIEWER_MARKER_DIAMOND) {
-            // Edged in white, to stand out on any surface: a larger white one under it.
-            const bool diamond = marker.shape == MTK_VIEWER_MARKER_DIAMOND;
-            const int size = static_cast<int>(std::lround((diamond ? 11.0 : 9.0) * scale_)) | 1;
-            const int edge = std::max(1, static_cast<int>(std::lround(1.5 * scale_))) * 2;
-            for (const auto& [pixels, color] : {std::pair{size + edge, Quantity_Color(Quantity_NOC_WHITE)},
-                                                std::pair{size, marker.color}}) {
-                const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-                group->SetGroupPrimitivesAspect(bitmap_marker(diamond, pixels, color));
-                group->AddPrimitiveArray(point);
-            }
-            continue;
+        // Drawn twice, the white edge under the shape in its colour, of the same odd size so that their centres meet.
+        const double radius = marker_radius * scale_;
+        const double stroke = std::max(1.0, marker_stroke * scale_);
+        const double edge = std::max(1.0, marker_edge * scale_);
+        const int size = static_cast<int>(std::ceil(2 * (radius + edge))) + 2 | 1;
+        for (const auto& [grow, color] : {std::pair{edge, Quantity_Color(Quantity_NOC_WHITE)},
+                                          std::pair{0.0, marker.color}}) {
+            const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
+            group->SetGroupPrimitivesAspect(bitmap_marker(marker.shape, size, radius, stroke, grow, color));
+            group->AddPrimitiveArray(point);
         }
-        const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
-        group->SetGroupPrimitivesAspect(
-            new Graphic3d_AspectMarker3d(marker_type(marker.shape), marker.color, marker_scale * scale_));
-        group->AddPrimitiveArray(point);
     }
 
     for (const Overlay::Label& label : overlay_.labels) {

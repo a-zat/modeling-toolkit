@@ -48,7 +48,8 @@ internal static class ToolOverlay
         List<OverlayLabel> labels = [];
         if (preview.Inference is { } inference && MarkerOf(inference.Kind) is { } marker)
         {
-            // The edges snapped to, all those that meet at a corner, over the face under them that the view may tint.
+            // The edges snapped to, all those that meet at a corner, or the circle whose centre it is, over the face under
+            // them that the view may tint.
             foreach (IReadOnlyList<Point3d> edge in inference.Edges ?? [])
             {
                 lines.Add(new OverlayLine(edge, Snapped, 3));
@@ -107,17 +108,22 @@ internal static class ToolOverlay
         _ => null,
     };
 
+    // Each kind of point has a shape and a colour of its own, so that it is told without its name: a dot for a point
+    // (an end, where guides cross), a triangle for a middle, an X for a point along a line (an edge, a guide), a
+    // target for a centre (of a circle, of a face of a box, the origin), a diamond on a face, a ring along a direction
+    // in its colour, magenta for one that keeps to an edge (parallel, perpendicular). Red, green and blue are those of
+    // the axes only where the point is along one.
     private static (Color Color, MarkerShape Shape)? MarkerOf(InferenceKind kind) => kind switch
     {
         InferenceKind.Endpoint => (Green, MarkerShape.Dot),
-        InferenceKind.Midpoint => (Cyan, MarkerShape.Dot),
-        InferenceKind.Centre => (Blue, MarkerShape.Dot),
-        InferenceKind.OnEdge => (Red, MarkerShape.Dot),
-        InferenceKind.OnFace => (Blue, MarkerShape.Circle),
-        InferenceKind.Origin => (Gold, MarkerShape.Dot),
-        InferenceKind.OnGuide => (Gold, MarkerShape.Dot),
-        InferenceKind.Intersection => (Green, MarkerShape.Dot),
-        InferenceKind.CircleCentre => (Magenta, MarkerShape.Plus),
+        InferenceKind.Midpoint => (Cyan, MarkerShape.Triangle),
+        InferenceKind.OnEdge => (Red, MarkerShape.Cross),
+        InferenceKind.OnFace => (Blue, MarkerShape.Diamond),
+        InferenceKind.CircleCentre => (Magenta, MarkerShape.Target),
+        InferenceKind.Centre => (Blue, MarkerShape.Target),
+        InferenceKind.Origin => (Gold, MarkerShape.Target),
+        InferenceKind.OnGuide => (Gold, MarkerShape.Cross),
+        InferenceKind.Intersection => (Gold, MarkerShape.Dot),
         InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ or InferenceKind.Parallel
             or InferenceKind.Perpendicular => (ColorOf(kind)!.Value, MarkerShape.Circle),
         _ => null, // on the ground, nothing to point out

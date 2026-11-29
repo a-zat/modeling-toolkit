@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* Incremented on every change of this API; the managed side checks it when loading the library. */
-#define MTK_OCCT_VIEWER_ABI_VERSION 21
+#define MTK_OCCT_VIEWER_ABI_VERSION 22
 
 MTK_VIEWER_API int32_t mtk_viewer_abi_version(void);
 
@@ -340,13 +340,16 @@ typedef struct mtk_viewer_overlay_line {
     float dash;          /* the length of the dashes and of the gaps between them; 0 for a solid line */
 } mtk_viewer_overlay_line;
 
+/* Every marker is edged in white, to stand out on any surface. */
 typedef enum mtk_viewer_marker_shape {
-    MTK_VIEWER_MARKER_DOT = 0,    /* a filled disc */
-    MTK_VIEWER_MARKER_CIRCLE = 1, /* a ring */
-    MTK_VIEWER_MARKER_CROSS = 2,  /* an X */
-    MTK_VIEWER_MARKER_PLUS = 3,   /* a + */
-    MTK_VIEWER_MARKER_SQUARE = 4, /* a filled square, edged in white */
-    MTK_VIEWER_MARKER_DIAMOND = 5 /* a filled square on its corner, edged in white */
+    MTK_VIEWER_MARKER_DOT = 0,      /* a filled disc */
+    MTK_VIEWER_MARKER_CIRCLE = 1,   /* a ring */
+    MTK_VIEWER_MARKER_CROSS = 2,    /* an X */
+    MTK_VIEWER_MARKER_PLUS = 3,     /* a + */
+    MTK_VIEWER_MARKER_SQUARE = 4,   /* a filled square */
+    MTK_VIEWER_MARKER_DIAMOND = 5,  /* a filled square on its corner */
+    MTK_VIEWER_MARKER_TRIANGLE = 6, /* a filled triangle, pointing up */
+    MTK_VIEWER_MARKER_TARGET = 7    /* a ring with a + across it, for a centre */
 } mtk_viewer_marker_shape;
 
 typedef struct mtk_viewer_overlay_marker {

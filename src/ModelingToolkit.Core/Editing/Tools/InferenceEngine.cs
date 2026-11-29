@@ -96,7 +96,8 @@ public sealed record Inference(InferenceKind Kind, Point3d Point, Plane? Plane =
 public sealed class InferenceEngine
 {
     private Vector3d? _reference; // the direction of the line last pointed at
-    private readonly List<Point3d> _centres = []; // of the circles and arcs pointed at lately, the latest first
+    // The centres of the circles and arcs pointed at lately, the latest first, each with its curve, to show it.
+    private readonly List<(Point3d Centre, IReadOnlyList<Point3d> Curve)> _centres = [];
     private const int CentresKept = 6;
 
     /// <summary>How close the pointer must come to snap, in units of the screen.</summary>
@@ -205,9 +206,10 @@ public sealed class InferenceEngine
         {
             return found;
         }
-        if (Allows(InferenceKind.CircleCentre) && pick.Ray is { } toCentre && Nearest(toCentre, _centres, found) is { } centre)
+        if (Allows(InferenceKind.CircleCentre) && pick.Ray is { } toCentre && Nearest(toCentre, [.. _centres.Select(known => known.Centre)], found) is { } centre)
         {
-            return new Inference(InferenceKind.CircleCentre, centre, found.Plane);
+            IReadOnlyList<Point3d> curve = _centres.Find(known => known.Centre.DistanceTo(centre) < 1e-9).Curve;
+            return new Inference(InferenceKind.CircleCentre, centre, found.Plane, Edges: [curve]);
         }
         if (pick.Ray is { } guideRay && OnGuide(guideRay) is { } guided && Allows(guided.Kind))
         {
@@ -536,9 +538,9 @@ public sealed class InferenceEngine
                 {
                     _reference = (end - start).Normalized();
                 }
-                if (edge.Circle is { } arc)
+                if (edge.Circle is not null)
                 {
-                    Wake(placement.Apply(arc.Centre));
+                    Wake(edge, placement);
                 }
                 if (!edge.IsClosed && pick.Point.DistanceTo(middle) < SnapDistance * unit)
                 {
@@ -591,10 +593,12 @@ public sealed class InferenceEngine
 
     // The centre of a circle pointed at is snapped to afterwards, as the pointer goes to it: it is inside the circle,
     // where nothing else marks it.
-    private void Wake(Point3d centre)
+    private void Wake(EdgeInfo edge, Transform placement)
     {
-        _centres.RemoveAll(known => known.DistanceTo(centre) < 1e-6);
-        _centres.Insert(0, centre);
+        CircleInfo circle = edge.Circle!.Value;
+        Point3d centre = placement.Apply(circle.Centre);
+        _centres.RemoveAll(known => known.Centre.DistanceTo(centre) < 1e-6);
+        _centres.Insert(0, (centre, [.. CurveOf(edge, circle).Select(placement.Apply)]));
         if (_centres.Count > CentresKept)
         {
             _centres.RemoveAt(_centres.Count - 1);
@@ -611,10 +615,32 @@ public sealed class InferenceEngine
         }
         foreach (int index in edges)
         {
-            if (entity.Kernel.GetEdgeInfo(entity.Shape, index).Circle is { } circle)
+            EdgeInfo edge = entity.Kernel.GetEdgeInfo(entity.Shape, index);
+            if (edge.Circle is not null)
             {
-                Wake(placement.Apply(circle.Centre));
+                Wake(edge, placement);
             }
+        }
+    }
+
+    // The points along a circle, or along an arc from its start to its end, in the coordinates of its shape.
+    private static IEnumerable<Point3d> CurveOf(EdgeInfo edge, CircleInfo circle)
+    {
+        const int segments = 64;
+        Vector3d normal = circle.Normal.Normalized();
+        Vector3d start = edge.Start - circle.Centre;
+        Vector3d end = edge.End - circle.Centre;
+        double sweep = 2 * Math.PI;
+        if (!edge.IsClosed)
+        {
+            sweep = Math.Atan2(start.Cross(end).Dot(normal), start.Dot(end));
+            sweep = sweep <= 0 ? sweep + 2 * Math.PI : sweep;
+        }
+        Vector3d side = normal.Cross(start);
+        for (int i = 0; i <= segments; i++)
+        {
+            double angle = sweep * i / segments;
+            yield return circle.Centre + start * Math.Cos(angle) + side * Math.Sin(angle);
         }
     }
 

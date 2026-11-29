@@ -202,6 +202,10 @@ public sealed class InferenceEngineTests
             Down(50, 0, 100)), Transform.Identity);
         Inference top = _engine.Infer(Nothing(Down(3, 2, 100)), Transform.Identity);
         Assert.Equal((InferenceKind.CircleCentre, new Point3d(0, 0, 100)), (top.Kind, Round(top.Point)));
+        // With the circle, to show which one it is the centre of.
+        IReadOnlyList<Point3d> circle = Assert.Single(top.Edges ?? []);
+        Assert.True(circle.Count > 32);
+        Assert.All(circle, point => Assert.Equal(50, point.DistanceTo(new Point3d(0, 0, 100)), precision: 6));
 
         // A face woken by pointing at it, from below.
         var engine = new InferenceEngine();
