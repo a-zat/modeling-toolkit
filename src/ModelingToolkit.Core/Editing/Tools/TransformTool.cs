@@ -8,7 +8,7 @@ namespace ModelingToolkit.Core.Editing.Tools;
 /// A tool that transforms the entities of the block being edited, those selected or else the one clicked, or copies of
 /// them with Option (Alt) held, showing their box where it goes.
 /// </summary>
-public abstract class TransformTool : DrawingTool
+public abstract class TransformTool : PointingTool
 {
     /// <summary>How far, in degrees, the pointer may be off an axis and still snap to it.</summary>
     public const double AxisAngle = 6;

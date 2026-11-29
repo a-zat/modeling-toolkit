@@ -9,7 +9,7 @@ namespace ModelingToolkit.Core.Editing.Tools;
 /// edge, a second click puts a guide line parallel to it through the point under the pointer, or at a distance typed,
 /// in the block being edited.
 /// </summary>
-public sealed class TapeTool(IGeometryKernel kernel) : DrawingTool(kernel)
+public sealed class TapeTool(IGeometryKernel kernel) : PointingTool(kernel)
 {
     private const string StartHint = "Click a point to measure from, or an edge for a guide parallel to it";
 
