@@ -286,13 +286,13 @@ internal sealed class OcctViewer : IViewerScene, IDisposable
             new Point3d(camera.Eye[0], camera.Eye[1], camera.Eye[2]),
             new Point3d(camera.Target[0], camera.Target[1], camera.Target[2]),
             new Vector3d(camera.Up[0], camera.Up[1], camera.Up[2]),
-            camera.FieldOfView);
+            camera.FieldOfView, camera.Scale);
     }
 
     /// <summary>Places the camera at once, without animation; the view is drawn again on the next frame.</summary>
     public unsafe void SetCamera(ViewCamera camera)
     {
-        var native = new NativeCamera { FieldOfView = camera.FieldOfView };
+        var native = new NativeCamera { FieldOfView = camera.FieldOfView, Scale = camera.Scale };
         native.Eye[0] = camera.Eye.X;
         native.Eye[1] = camera.Eye.Y;
         native.Eye[2] = camera.Eye.Z;

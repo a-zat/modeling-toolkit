@@ -145,6 +145,7 @@ internal unsafe struct NativeCamera
     public fixed double Target[3];
     public fixed double Up[3];
     public double FieldOfView;
+    public double Scale;
 }
 
 /// <summary>The world around the model in the rendered display mode, in millimetres, Z up.</summary>

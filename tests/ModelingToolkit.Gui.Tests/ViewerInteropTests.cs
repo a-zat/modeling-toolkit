@@ -24,7 +24,7 @@ public sealed class ViewerInteropTests
         Assert.Equal(IntPtr.Size == 8 ? 120 : 60, Unsafe.SizeOf<NativeMesh>());
         Assert.Equal(120, Unsafe.SizeOf<NativePick>());
         Assert.Equal(12, Unsafe.SizeOf<ViewerElement>());
-        Assert.Equal(80, Unsafe.SizeOf<NativeCamera>());
+        Assert.Equal(88, Unsafe.SizeOf<NativeCamera>());
         Assert.Equal(64, Unsafe.SizeOf<NativeEnvironment>());
         Assert.Equal(32, Unsafe.SizeOf<NativeOverlayLine>());
         Assert.Equal(40, Unsafe.SizeOf<NativeOverlayMarker>());

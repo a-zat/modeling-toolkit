@@ -34,7 +34,7 @@ extern "C" {
 #endif
 
 /* Incremented on every change of this API; the managed side checks it when loading the library. */
-#define MTK_OCCT_VIEWER_ABI_VERSION 22
+#define MTK_OCCT_VIEWER_ABI_VERSION 23
 
 MTK_VIEWER_API int32_t mtk_viewer_abi_version(void);
 
@@ -233,11 +233,13 @@ typedef struct mtk_viewer_camera {
     double target[3];        /* a point the camera looks at, away from the eye */
     double up[3];            /* not along the direction of view */
     double field_of_view;    /* vertical, in degrees, in perspective */
+    double scale;            /* in orthographic projection, the height the view shows, in millimetres; 0 keeps it */
 } mtk_viewer_camera;
 
 MTK_VIEWER_API mtk_status mtk_viewer_get_camera(const mtk_viewer* viewer, mtk_viewer_camera* out_camera);
 
-/* Places the camera, without animation; field_of_view must be between 1 and 170 degrees. */
+/* Places the camera, without animation; field_of_view must be between 1 and 170 degrees, scale not negative. Placed
+   before the view has a window, it is kept when the window comes, instead of fitting the scene. */
 MTK_VIEWER_API mtk_status mtk_viewer_set_camera(mtk_viewer* viewer, const mtk_viewer_camera* camera);
 
 /* The world around the model in the rendered display mode, in millimetres, Z up. */

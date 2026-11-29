@@ -222,7 +222,7 @@ TEST(Viewer, ChangesHowItShowsTheScene) {
 TEST(Viewer, PlacesTheCameraWhereItIsAsked) {
     Parent parent;
     ViewerPtr viewer = create_viewer(parent);
-    const mtk_viewer_camera camera{{1000, 2000, 1600}, {1000, 5000, 1600}, {0, 0, 1}, 60};
+    const mtk_viewer_camera camera{{1000, 2000, 1600}, {1000, 5000, 1600}, {0, 0, 1}, 60, 0};
 
     ASSERT_EQ(mtk_viewer_set_camera(viewer.get(), &camera), MTK_STATUS_OK) << mtk_viewer_last_error_message();
     mtk_viewer_camera read{};
@@ -249,8 +249,24 @@ TEST(Viewer, PlacesTheCameraWhereItIsAsked) {
     wrong = camera;
     wrong.target[1] = 2000;
     EXPECT_EQ(mtk_viewer_set_camera(viewer.get(), &wrong), MTK_STATUS_INVALID_ARGUMENT);
+    wrong = camera;
+    wrong.scale = -1;
+    EXPECT_EQ(mtk_viewer_set_camera(viewer.get(), &wrong), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_set_camera(viewer.get(), nullptr), MTK_STATUS_INVALID_ARGUMENT);
     EXPECT_EQ(mtk_viewer_get_camera(nullptr, &read), MTK_STATUS_INVALID_ARGUMENT);
+}
+
+TEST(Viewer, KeepsTheScaleOfAnOrthographicCamera) {
+    Parent parent;
+    ViewerPtr viewer = create_viewer(parent);
+    ASSERT_EQ(mtk_viewer_set_perspective(viewer.get(), 0), MTK_STATUS_OK);
+    const mtk_viewer_camera camera{{0, -5000, 0}, {0, 0, 0}, {0, 0, 1}, 45, 1234};
+
+    ASSERT_EQ(mtk_viewer_set_camera(viewer.get(), &camera), MTK_STATUS_OK) << mtk_viewer_last_error_message();
+    mtk_viewer_camera read{};
+    ASSERT_EQ(mtk_viewer_get_camera(viewer.get(), &read), MTK_STATUS_OK);
+
+    EXPECT_NEAR(read.scale, 1234, 1e-6);
 }
 
 TEST(Viewer, RendersUnderTheSkyOfItsEnvironment) {

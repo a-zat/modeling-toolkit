@@ -206,6 +206,7 @@ private:
     std::vector<int> instance_meshes_; // the mesh of each instance
     std::vector<int> instance_modes_; // the display mode of each instance: shaded, selected or selected last
     std::optional<mtk_viewer_pick> pick_; // what was clicked, not yet taken
+    std::optional<mtk_viewer_camera> placed_; // the camera placed before the window came, kept by attach()
     std::vector<std::pair<int, occ::handle<ElementOwner>>> highlighted_; // by instance
     Overlay overlay_;
     occ::handle<OverlayObject> overlay_object_; // null when the overlay is empty

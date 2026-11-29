@@ -2,8 +2,11 @@ using ModelingToolkit.Core.Geometry;
 
 namespace ModelingToolkit.Gui.Viewport;
 
-/// <summary>Where the camera of the 3D view is and where it looks, in millimetres; the field of view is vertical.</summary>
-public sealed record ViewCamera(Point3d Eye, Point3d Target, Vector3d Up, double FieldOfView);
+/// <summary>
+/// Where the camera of the 3D view is and where it looks, in millimetres; the field of view is vertical, and the scale,
+/// in orthographic projection, the height the view shows (0 keeps it).
+/// </summary>
+public sealed record ViewCamera(Point3d Eye, Point3d Target, Vector3d Up, double FieldOfView, double Scale = 0);
 
 /// <summary>
 /// A camera at the height of the eyes of a person standing on a floor, who walks on it and looks around: forward and

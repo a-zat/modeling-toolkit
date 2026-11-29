@@ -748,6 +748,7 @@ mtk_viewer_camera mtk::Viewer::camera() const {
         result.up[axis] = up.Coord(axis + 1);
     }
     result.field_of_view = camera->FOVy();
+    result.scale = camera->IsOrthographic() ? camera->Scale() : 0.0;
     return result;
 }
 
@@ -762,6 +763,11 @@ void mtk::Viewer::set_camera(const mtk_viewer_camera& camera) {
     view_camera->SetUp(gp_Dir(camera.up[0], camera.up[1], camera.up[2]));
     view_camera->OrthogonalizeUp();
     view_camera->SetFOVy(camera.field_of_view);
+    if (camera.scale > 0 && view_camera->IsOrthographic()) {
+        view_camera->SetScale(camera.scale);
+    }
+    // Without a window yet, attach() keeps it instead of fitting the scene.
+    placed_ = is_attached() ? std::optional<mtk_viewer_camera>() : this->camera();
     view_->Invalidate();
 }
 
@@ -1019,6 +1025,9 @@ void mtk::Viewer::attach() {
     // Across the longer side of the window, which the view knows now, or around the scene.
     view_->SetSize(initial_view_size);
     fit_all();
+    if (placed_) {
+        set_camera(*placed_); // placed before the window came, as when a hidden view is shown again
+    }
 
     apply_scale(native_view_->scale());
     if (display_mode_ == MTK_VIEWER_DISPLAY_RENDERED) {
@@ -1540,6 +1549,9 @@ mtk_status mtk_viewer_set_camera(mtk_viewer* viewer, const mtk_viewer_camera* ca
         }
         if (camera->field_of_view < 1.0 || camera->field_of_view > 170.0) {
             return mtk::invalid_argument("the field of view must be between 1 and 170 degrees.");
+        }
+        if (!std::isfinite(camera->scale) || camera->scale < 0) {
+            return mtk::invalid_argument("the scale must not be negative.");
         }
         viewer->set_camera(*camera);
         return MTK_STATUS_OK;
