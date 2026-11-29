@@ -7,6 +7,10 @@ public sealed class DocumentFormats(IEnumerable<IDocumentReader> readers, IEnume
 
     public IReadOnlyList<IDocumentWriter> Writers { get; } = [.. writers];
 
+    /// <summary>Whether a reader handles the extension of the file.</summary>
+    public bool CanRead(string path) =>
+        Readers.Any(reader => reader.Extensions.Contains(Path.GetExtension(path).ToLowerInvariant()));
+
     /// <exception cref="NotSupportedException">No reader handles the extension of the file.</exception>
     public IDocumentReader ReaderFor(string path) => Find(Readers, reader => reader.Extensions, path, "read");
 

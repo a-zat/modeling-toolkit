@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using ModelingToolkit.Gui.ViewModels;
 
@@ -17,6 +18,33 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnQuitPressed, RoutingStrategies.Tunnel);
         AddHandler(GotFocusEvent, (_, e) => Typing(e.Source is TextBox), RoutingStrategies.Bubble);
         AddHandler(LostFocusEvent, (_, _) => Typing(false), RoutingStrategies.Bubble);
+        // A model file dropped on the window is imported, as with File › Import.
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver);
+        AddHandler(DragDrop.DropEvent, OnDrop);
+    }
+
+    // The first file dropped that can be imported; one at a time, since each is then placed with a click.
+    private string? DroppedModel(DragEventArgs e) =>
+        DataContext is MainWindowViewModel viewModel
+            ? e.DataTransfer.TryGetFiles()?.Select(file => file.TryGetLocalPath())
+                .FirstOrDefault(path => path is not null && viewModel.CanImport(path))
+            : null;
+
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DroppedModel(e) is null ? DragDropEffects.None : DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        if (DroppedModel(e) is { } path && DataContext is MainWindowViewModel viewModel)
+        {
+            e.Handled = true;
+            Activate();
+            await viewModel.ImportAsync(path);
+        }
     }
 
     private void Typing(bool typing)

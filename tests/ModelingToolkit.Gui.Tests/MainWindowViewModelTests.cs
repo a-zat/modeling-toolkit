@@ -373,6 +373,21 @@ public sealed class MainWindowViewModelTests
         Assert.Equal(["Shaded", "Shaded with Edges"], palette.Results.Select(command => command.Name));
     }
 
+    [Fact]
+    public async Task AFileDroppedIsImportedWhenItsFormatIsRead()
+    {
+        MainWindowViewModel viewModel = Create();
+
+        Assert.True(viewModel.CanImport("/models/Box.GLB"));
+        Assert.True(viewModel.CanImport("/models/house.mtk"));
+        Assert.False(viewModel.CanImport("/photos/plan.png"));
+
+        // Into an empty model, started for it, when none is open.
+        await viewModel.ImportAsync(Paths.Asset("gltf", "Box.glb"));
+
+        Assert.Contains(viewModel.Document!.Root.Entities, entity => entity is BlockReference);
+    }
+
     private static MainWindowViewModel Create(params IDocumentReader[] readers) => new(
         new DocumentFormats(
             [new GltfReader(new OcctGltfSceneReader()), new NativeDocumentReader(new OcctKernel()), .. readers],

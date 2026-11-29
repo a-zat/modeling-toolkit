@@ -1051,6 +1051,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>Whether a file dropped on the window can be imported now: of a format read, while nothing else runs.</summary>
+    public bool CanImport(string path) => IsIdle && _formats.CanRead(path);
+
     /// <summary>Imports a model from a file into the open one, starting an empty one if there is none.</summary>
     public async Task ImportAsync(string path)
     {
