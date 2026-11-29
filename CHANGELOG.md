@@ -3,10 +3,18 @@
 The changes of each release of the Modeling Toolkit. Versions follow [semantic versioning](https://semver.org); before
 1.0, a minor version may change anything, the native format included, which newer versions keep reading.
 
-## Unreleased
+## 0.4.0 — 2026-11-29
+
+Blocks edited in place in their tabs, several entities moved together, markers for each kind of point snapped to, and
+the site saved with the model.
 
 ### Editing
 
+- Each kind of point snapped to has a marker of its own shape and colour, told apart without its name: a dot for an
+  end, a triangle for a middle, an X along an edge or a guide, a target for a centre, a diamond on a face, a ring along
+  a direction. The centre of a circle snapped to shows the circle.
+- The bulge of an arc snaps: through a point snapped to, such as a vertex, to half a circle, and tangent to an edge
+  that ends at its start or its end.
 - The tab of a block edits the block itself: its edits show at once wherever it is placed, and are undone with the
   others of the model. Save Block, Discard Changes and the setting that chose between them are removed; what is copied
   in the model can be pasted in the tab of a block.
@@ -28,6 +36,12 @@ The changes of each release of the Modeling Toolkit. Versions follow [semantic v
 
 ### Application
 
+- A model file dropped on the window is imported, as with File › Import: into the open model, or into a new one when
+  none is open.
+- Back on a tab, the 3D view is as it was left, the zoom of the orthographic projection included, rather than showing
+  the whole model again.
+- Edges inside a face are drawn whole where they run away from the camera, and circles and arcs of shapes are smooth
+  also when they are small in a large shape.
 - The 3D view follows the changes of a command once, and an animation playing or a component moved by a tool places
   again only what moves.
 - The settings are written once they stop changing, beside their file and then in its place; a file that cannot be
