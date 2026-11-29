@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ModelingToolkit.Core\ModelingToolkit.Core.csproj" />
+    <ProjectReference Include="..\ModelingToolkit.IO.Gltf\ModelingToolkit.IO.Gltf.csproj" />
   </ItemGroup>
 
   <ItemGroup>

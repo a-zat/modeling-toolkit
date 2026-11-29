@@ -2,6 +2,7 @@ using ModelingToolkit.Core.Editing;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
 using ModelingToolkit.Kernel.Occt;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.IO.Native.Tests;
@@ -66,7 +67,7 @@ public sealed class RichDocumentTests : IDisposable
         var warnings = new List<string>();
         new GltfWriter().Write(Rich(), path, warnings);
 
-        Document read = new GltfReader().Read(path, []);
+        Document read = new GltfReader(new OcctGltfSceneReader()).Read(path, []);
 
         AssertRich(read, read.Root, exact: false);
     }

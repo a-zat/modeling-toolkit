@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ModelingToolkit.Core\ModelingToolkit.Core.csproj" />
+    <ProjectReference Include="..\ModelingToolkit.IO.Gltf\ModelingToolkit.IO.Gltf.csproj" />
     <ProjectReference Include="..\ModelingToolkit.IO.Native\ModelingToolkit.IO.Native.csproj" />
     <ProjectReference Include="..\ModelingToolkit.Kernel.Occt\ModelingToolkit.Kernel.Occt.csproj" />
   </ItemGroup>

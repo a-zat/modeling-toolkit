@@ -7,7 +7,7 @@ using ModelingToolkit.Core.IO;
 using ModelingToolkit.Core.Kernel;
 using ModelingToolkit.Core.Model;
 
-namespace ModelingToolkit.Kernel.Occt.IO;
+namespace ModelingToolkit.IO.Gltf;
 
 /// <summary>
 /// Writes documents as binary glTF (<c>.glb</c>), in metres and Y up: the model space as the scene, named after it,
@@ -38,9 +38,7 @@ public sealed class GltfWriter : IDocumentWriter
         CancellationToken cancellationToken = default) =>
         Write(document, path, [], progress, cancellationToken);
 
-    /// <summary>As <see cref="Write(Document, string, IProgress{double}?, CancellationToken)"/>, with what is lost.</summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822",
-        Justification = "The writer is used through its instance, as the other writers.")]
+    /// <summary>Writes the document as a binary glTF file, with what it cannot hold in the warnings.</summary>
     public void Write(Document document, string path, ICollection<string> warnings, IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {

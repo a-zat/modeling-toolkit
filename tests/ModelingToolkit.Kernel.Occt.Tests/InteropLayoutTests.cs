@@ -11,8 +11,8 @@ public sealed class InteropLayoutTests
     {
         Assert.Equal(24, Unsafe.SizeOf<SceneInfo>());
         Assert.Equal(24, Unsafe.SizeOf<BlockInfo>());
-        Assert.Equal(56, Unsafe.SizeOf<MeshInfo>());
-        Assert.Equal(112, Unsafe.SizeOf<ReferenceInfo>());
+        Assert.Equal(64, Unsafe.SizeOf<MeshInfo>());
+        Assert.Equal(120, Unsafe.SizeOf<ReferenceInfo>());
         Assert.Equal(40, Unsafe.SizeOf<MaterialInfo>());
         Assert.Equal(32, Unsafe.SizeOf<TextureInfo>());
     }

@@ -3,7 +3,7 @@ using System.Text.Json;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
 
-namespace ModelingToolkit.Kernel.Occt.IO;
+namespace ModelingToolkit.IO.Gltf;
 
 /// <summary>
 /// Reads the animations of a glTF file, which OpenCASCADE leaves out, for the block references that the reader made of
@@ -17,24 +17,19 @@ namespace ModelingToolkit.Kernel.Occt.IO;
 /// </remarks>
 internal static class GltfAnimations
 {
-    private const uint GlbMagic = 0x46546C67;
-    private const uint JsonChunk = 0x4E4F534A;
-    private const uint BinaryChunk = 0x004E4942;
     private const double MetresToMillimetres = 1000;
 
-    public static List<Animation> Read(string path, Document document, ICollection<string> warnings)
+    /// <summary>The animations of a file, each moving the references read from the nodes it moves.</summary>
+    public static List<Animation> Read(GltfFile file, GltfNodes nodes, ICollection<string> warnings)
     {
-        (byte[] json, byte[]? binary) = Load(path);
-        using JsonDocument file = JsonDocument.Parse(json);
-        JsonElement root = file.RootElement;
+        JsonElement root = file.Root;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("animations", out JsonElement animations) ||
             animations.ValueKind != JsonValueKind.Array)
         {
             return [];
         }
 
-        var context = new Context(root, binary, Path.GetDirectoryName(path) ?? ".");
-        Dictionary<string, List<BlockReference>> references = ReferencesByName(document);
+        var context = new Context(root, file.Binary, file.Folder);
         var result = new List<Animation>();
         int index = 0;
         foreach (JsonElement animation in animations.EnumerateArray())
@@ -46,7 +41,7 @@ internal static class GltfAnimations
             {
                 try
                 {
-                    if (ReadChannel(context, animation, channel, references, name, warnings) is { } read)
+                    if (ReadChannel(context, animation, channel, nodes, name, warnings) is { } read)
                     {
                         channels.Add(read);
                     }
@@ -67,7 +62,7 @@ internal static class GltfAnimations
     }
 
     private static AnimationChannel? ReadChannel(Context context, JsonElement animation, JsonElement channel,
-        Dictionary<string, List<BlockReference>> references, string animationName, ICollection<string> warnings)
+        GltfNodes nodes, string animationName, ICollection<string> warnings)
     {
         JsonElement target = channel.GetProperty("target");
         string property = String(target, "path") ?? "";
@@ -89,17 +84,15 @@ internal static class GltfAnimations
         }
 
         JsonElement node = Array(context.Root, "nodes")[nodeIndex.GetInt32()];
-        string? nodeName = String(node, "name");
-        List<BlockReference>? found = null;
-        if (nodeName is null || !references.TryGetValue(nodeName, out found) || found.Count != 1)
+        if (nodes.ReferenceOf(nodeIndex.GetInt32()) is not { } reference)
         {
+            string? nodeName = String(node, "name");
             string label = nodeName is null ? $"node {nodeIndex.GetInt32()}" : $"node '{nodeName}'";
-            warnings.Add(found is { Count: > 1 }
-                ? $"Animation '{animationName}': several parts are named as {label}; its motion is left out."
-                : $"Animation '{animationName}': {label} is not a part of its own in the model; its motion is left out.");
+            warnings.Add(nodes.AreTagged
+                ? $"Animation '{animationName}': {label} is not a part of its own in the model; its motion is left out."
+                : $"Animation '{animationName}': {label} cannot be told apart by its name; its motion is left out.");
             return null;
         }
-        BlockReference reference = found[0];
 
         JsonElement sampler = Array(animation, "samplers")[channel.GetProperty("sampler").GetInt32()];
         AnimationInterpolation interpolation = (String(sampler, "interpolation") ?? "LINEAR") switch
@@ -180,30 +173,10 @@ internal static class GltfAnimations
                 ? [.. r.EnumerateArray().Select(value => value.GetDouble())]
                 : [0, 0, 0, 1];
             double[] s = node.TryGetProperty("scale", out JsonElement scale)
-                ? [.. scale.EnumerateArray().Select(value => GltfScales.AtLeastMinimum(value.GetDouble()))]
+                ? [.. scale.EnumerateArray().Select(value => GltfPreparation.AtLeastMinimum(value.GetDouble()))]
                 : [1, 1, 1];
             return new Rest(Quaternions.Normalized(ConvertRotation(q)), ConvertScale(s));
         }
-    }
-
-    private static Dictionary<string, List<BlockReference>> ReferencesByName(Document document)
-    {
-        var byName = new Dictionary<string, List<BlockReference>>(StringComparer.Ordinal);
-        foreach (Block block in document.Blocks.Prepend(document.Root))
-        {
-            foreach (BlockReference reference in block.Entities.OfType<BlockReference>())
-            {
-                if (reference.Name is { } name)
-                {
-                    if (!byName.TryGetValue(name, out List<BlockReference>? list))
-                    {
-                        byName[name] = list = [];
-                    }
-                    list.Add(reference);
-                }
-            }
-        }
-        return byName;
     }
 
     private static IReadOnlyList<JsonElement> Array(JsonElement element, string property) =>
@@ -215,39 +188,6 @@ internal static class GltfAnimations
         element.TryGetProperty(property, out JsonElement value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
-
-    // The JSON of the file and, for a .glb file, its binary chunk.
-    internal static (byte[] Json, byte[]? Binary) Load(string path)
-    {
-        byte[] bytes = File.ReadAllBytes(path);
-        if (bytes.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(bytes) != GlbMagic)
-        {
-            return (bytes, null);
-        }
-
-        byte[]? json = null, binary = null;
-        int offset = 12;
-        while (offset + 8 <= bytes.Length)
-        {
-            int length = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset)));
-            uint type = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset + 4));
-            if (length > bytes.Length - offset - 8)
-            {
-                throw new InvalidDataException("A chunk of the binary glTF file is truncated.");
-            }
-            byte[] data = bytes.AsSpan(offset + 8, length).ToArray();
-            if (type == JsonChunk && json is null)
-            {
-                json = data;
-            }
-            else if (type == BinaryChunk && binary is null)
-            {
-                binary = data;
-            }
-            offset += 8 + length;
-        }
-        return (json ?? throw new InvalidDataException("The binary glTF file has no JSON."), binary);
-    }
 
     // The buffers of the file, loaded once each, and the reading of accessors.
     private sealed class Context(JsonElement root, byte[]? binary, string folder)

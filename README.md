@@ -82,7 +82,7 @@ ctest --preset macos-debug     # or windows-debug
 
 | Path | Content |
 |---|---|
-| `src/` | .NET projects: `Core` (domain model), `Kernel.Occt` (OpenCASCADE and glTF import), `IO.Native` (`.mtk` format), `Cli` (`mtk` tool), `Gui` (desktop application, Avalonia) |
+| `src/` | .NET projects: `Core` (domain model), `Kernel.Occt` (OpenCASCADE, and the geometry of glTF files), `IO.Gltf` (glTF format), `IO.Native` (`.mtk` format), `Cli` (`mtk` tool), `Gui` (desktop application, Avalonia) |
 | `tests/` | .NET tests (xUnit) and the sample models they use (`tests/assets`) |
 | `native/` | C++ projects built with CMake: `occt-bridge`, the C API over OpenCASCADE; `occt-viewer`, the OpenCASCADE view of the desktop application; `common`, what they share |
 | `external/vcpkg` | vcpkg, the C++ package manager, as a submodule |

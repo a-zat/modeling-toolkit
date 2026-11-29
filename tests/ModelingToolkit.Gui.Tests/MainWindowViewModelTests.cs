@@ -7,6 +7,7 @@ using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Viewport;
 using ModelingToolkit.IO.Native;
 using ModelingToolkit.Kernel.Occt;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Gui.Tests;
@@ -277,7 +278,7 @@ public sealed class MainWindowViewModelTests
     {
         var failing = new FailingFormat();
         var viewModel = new MainWindowViewModel(
-            new DocumentFormats([new GltfReader(), failing], [new NativeDocumentWriter(), failing]),
+            new DocumentFormats([new GltfReader(new OcctGltfSceneReader()), failing], [new NativeDocumentWriter(), failing]),
             new RecordingAppearance());
 
         await viewModel.LoadAsync("model.fail");
@@ -305,7 +306,7 @@ public sealed class MainWindowViewModelTests
         public Document Read(string path, ICollection<string> warnings, IProgress<double>? progress = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException(Reason);
 
-        public void Write(Document document, string path, IProgress<double>? progress = null,
+        public void Write(Document document, string path, ICollection<string> warnings, IProgress<double>? progress = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException(Reason);
     }
 
@@ -374,7 +375,7 @@ public sealed class MainWindowViewModelTests
 
     private static MainWindowViewModel Create(params IDocumentReader[] readers) => new(
         new DocumentFormats(
-            [new GltfReader(), new NativeDocumentReader(new OcctKernel()), .. readers],
+            [new GltfReader(new OcctGltfSceneReader()), new NativeDocumentReader(new OcctKernel()), .. readers],
             [new NativeDocumentWriter()]),
         new RecordingAppearance());
 
@@ -640,7 +641,7 @@ public sealed class MainWindowViewModelTests
     {
         var kernel = new OcctKernel();
         return new MainWindowViewModel(
-            new DocumentFormats([new GltfReader(), new NativeDocumentReader(kernel)], [new NativeDocumentWriter()]),
+            new DocumentFormats([new GltfReader(new OcctGltfSceneReader()), new NativeDocumentReader(kernel)], [new NativeDocumentWriter()]),
             new RecordingAppearance(), kernel);
     }
 
@@ -728,7 +729,7 @@ public sealed class MainWindowViewModelTests
 
     private static MainWindowViewModel CreateWithWriters() => new(
         new DocumentFormats(
-            [new GltfReader(), new NativeDocumentReader(new OcctKernel())],
+            [new GltfReader(new OcctGltfSceneReader()), new NativeDocumentReader(new OcctKernel())],
             [new GltfWriter(), new NativeDocumentWriter()]),
         new RecordingAppearance());
 

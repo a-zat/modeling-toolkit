@@ -2,6 +2,7 @@ using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.IO;
 using ModelingToolkit.Core.Model;
 using ModelingToolkit.Gui.ViewModels;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Gui.Tests;
@@ -381,7 +382,7 @@ public sealed class ModelTreeUpdateTests
     [Fact]
     public async Task ThePropertiesOfTheSelectedNodeFollowTheChanges()
     {
-        var viewModel = new MainWindowViewModel(new DocumentFormats([new GltfReader()], []), new NoAppearance());
+        var viewModel = new MainWindowViewModel(new DocumentFormats([new GltfReader(new OcctGltfSceneReader())], []), new NoAppearance());
         await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
         Document document = viewModel.Document!;
         Assert.Equal("Project", viewModel.ActiveWorkspace.Properties.Kind); // nothing selected

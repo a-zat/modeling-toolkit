@@ -37,7 +37,7 @@ internal static class MakeCommand
         var document = new Document();
         var kernel = services.GetRequiredService<IGeometryKernel>();
         document.Root.Entities.Add(new BrepEntity(kernel, shape) { Name = name });
-        services.GetRequiredService<DocumentFormats>().WriterFor(output.FullName).Write(document, output.FullName);
+        services.GetRequiredService<DocumentFormats>().WriterFor(output.FullName).Write(document, output.FullName, []);
     }
 
     private static Command Shape(

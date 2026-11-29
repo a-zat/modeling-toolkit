@@ -18,9 +18,15 @@ public sealed class NativeDocumentWriter : IDocumentWriter
     /// An entity uses a block, a material or a texture that is not part of the document.
     /// </exception>
     public void Write(Document document, string path, IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default) =>
+        Write(document, path, [], progress, cancellationToken);
+
+    /// <summary>As the other overload: the native format holds the whole document, so it gives no warnings.</summary>
+    public void Write(Document document, string path, ICollection<string> warnings, IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(warnings);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
         if (!BitConverter.IsLittleEndian)

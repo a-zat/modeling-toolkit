@@ -6,6 +6,7 @@ using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Viewport;
 using ModelingToolkit.IO.Native;
 using ModelingToolkit.Kernel.Occt;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Gui.Tests;
@@ -37,7 +38,7 @@ public sealed class PointOfViewTests : IDisposable
         new NativeDocumentWriter().Write(document, path);
 
         var viewModel = new MainWindowViewModel(
-            new DocumentFormats([new GltfReader(), new NativeDocumentReader(new OcctKernel())], [new NativeDocumentWriter()]),
+            new DocumentFormats([new GltfReader(new OcctGltfSceneReader()), new NativeDocumentReader(new OcctKernel())], [new NativeDocumentWriter()]),
             new NoAppearance());
         await viewModel.LoadAsync(path);
         return viewModel;

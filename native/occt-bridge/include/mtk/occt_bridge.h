@@ -32,7 +32,7 @@ extern "C" {
 #endif
 
 /* Incremented on every change of this API; the managed side checks it when loading the library. */
-#define MTK_OCCT_BRIDGE_ABI_VERSION 19
+#define MTK_OCCT_BRIDGE_ABI_VERSION 20
 
 /*
  * The progress of a long operation. report is called with the part done, from 0 to 1, as the operation goes, from the
@@ -291,12 +291,16 @@ typedef struct mtk_mesh_info {
     const float* texture_coordinates;  /* u, v per vertex, or null; (0, 0) is the bottom-left corner of the image */
     const int32_t* triangles;          /* three vertex indices per triangle, counter-clockwise seen from the front */
     const char* name;                  /* the name of the node of the file it was read from, or null */
+    int32_t node;                      /* the node it was read from, as tagged in the file (see below), or -1 */
 } mtk_mesh_info;
 
+/* A node of a glTF file whose extras hold an integer "mtkNode" is tagged with it: the references and meshes read from
+   that node give it, so that the caller can tell them apart from others of the same name. */
 typedef struct mtk_reference_info {
     const char* name;
     int32_t block;        /* index of the referenced block */
     double transform[12]; /* rows of a 3x4 affine matrix, from the referenced block to the containing one */
+    int32_t node;         /* the node it was read from, as tagged in the file, or -1 */
 } mtk_reference_info;
 
 typedef struct mtk_material_info {

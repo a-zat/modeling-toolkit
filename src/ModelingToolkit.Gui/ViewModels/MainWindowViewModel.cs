@@ -1205,17 +1205,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             IDocumentWriter writer = _formats.WriterFor(path);
             IProgress<double> progress = OperationProgressReporter();
             var warnings = new List<string>();
-            await Task.Run(() =>
-            {
-                if (writer is Kernel.Occt.IO.GltfWriter gltf)
-                {
-                    gltf.Write(document, path, warnings, progress, cancellation.Token);
-                }
-                else
-                {
-                    writer.Write(document, path, progress, cancellation.Token);
-                }
-            }, cancellation.Token);
+            await Task.Run(() => writer.Write(document, path, warnings, progress, cancellation.Token), cancellation.Token);
             _path = path;
             DocumentName = name;
             Session?.MarkSaved();

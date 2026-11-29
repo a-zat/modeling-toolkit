@@ -4,6 +4,7 @@ using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
 using ModelingToolkit.Gui.Viewport;
 using ModelingToolkit.Kernel.Occt;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Gui.Tests;
@@ -14,7 +15,7 @@ public sealed class ViewportSceneTests
     [Fact]
     public void TheWheelsOfTheMilkTruckShareTheirMesh()
     {
-        Document document = new GltfReader().Read(Paths.Asset("gltf", "CesiumMilkTruck.glb"), []);
+        Document document = new GltfReader(new OcctGltfSceneReader()).Read(Paths.Asset("gltf", "CesiumMilkTruck.glb"), []);
         DocumentStatistics statistics = DocumentStatistics.Of(document);
 
         var scene = ViewportScene.Of(document.Root);

@@ -10,6 +10,9 @@ internal sealed unsafe class SceneConverter(SceneHandle scene)
     /// <summary>Messages about data the bridge could not read; filled by <see cref="Convert"/>.</summary>
     public List<string> Warnings { get; } = [];
 
+    /// <summary>The entity read from each node tagged in the file, by its tag; filled by <see cref="Convert"/>.</summary>
+    public Dictionary<int, Entity> Nodes { get; } = [];
+
     public Document Convert()
     {
         NativeMethods.SceneGetInfo(scene, out SceneInfo info).ThrowIfFailed();
@@ -88,6 +91,10 @@ internal sealed unsafe class SceneConverter(SceneHandle scene)
         NativeMethods.SceneGetMesh(scene, index, out MeshInfo mesh).ThrowIfFailed();
         MeshEntity entity = mesh.ToMeshEntity();
         entity.Material = mesh.Material >= 0 ? materials[mesh.Material] : null;
+        if (mesh.Node >= 0)
+        {
+            Nodes.TryAdd(mesh.Node, entity);
+        }
         if (mesh.Name != 0 && NativeMethods.ToManagedString(mesh.Name) is { Length: > 0 } name)
         {
             entity.Name = name;
@@ -104,6 +111,11 @@ internal sealed unsafe class SceneConverter(SceneHandle scene)
             m[4], m[5], m[6], m[7],
             m[8], m[9], m[10], m[11]);
         string name = NativeMethods.ToManagedString(reference.Name);
-        return new BlockReference(blocks[reference.Block], transform) { Name = name.Length > 0 ? name : null };
+        var made = new BlockReference(blocks[reference.Block], transform) { Name = name.Length > 0 ? name : null };
+        if (reference.Node >= 0)
+        {
+            Nodes.TryAdd(reference.Node, made);
+        }
+        return made;
     }
 }

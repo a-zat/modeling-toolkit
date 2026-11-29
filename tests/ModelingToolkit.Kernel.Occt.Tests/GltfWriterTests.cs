@@ -1,12 +1,13 @@
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Kernel.Occt.Tests;
 
 public sealed class GltfWriterTests : IDisposable
 {
-    private readonly GltfReader _reader = new();
+    private readonly GltfReader _reader = new(new OcctGltfSceneReader());
     private readonly GltfWriter _writer = new();
     private readonly string _folder = Directory.CreateTempSubdirectory("mtk-gltf-writer-tests-").FullName;
 
@@ -30,6 +31,42 @@ public sealed class GltfWriterTests : IDisposable
                 material.Roughness, material.BaseColorTexture?.Data.Length)));
         // Texture coordinates come back as they were, the origin of textures being at the top in glTF only.
         Assert.Equal(Coordinates(original), Coordinates(copy));
+    }
+
+    [Fact]
+    public void Nodes_of_the_same_name_keep_their_own_extras_animations_and_attachments()
+    {
+        var document = new Document();
+        var shelf = new Layer("Shelves");
+        document.AddLayer(shelf);
+        var door = new Block("Door");
+        door.Entities.Add(new MeshEntity([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new Triangle(0, 1, 2)]));
+        // An anchor followed is written only in a block placed once.
+        var withHandle = new Block("Door with a handle");
+        withHandle.Entities.Add(new MeshEntity([new(0, 0, 0), new(100, 0, 0), new(0, 100, 0)], [new Triangle(0, 1, 2)]));
+        withHandle.Entities.Add(new AnchorEntity(Transform.Translation(50, 0, 0)) { Name = "Handle" });
+        document.Blocks.AddRange([door, withHandle]);
+        var first = new BlockReference(door, Transform.Identity) { Name = "Door" };
+        var second = new BlockReference(withHandle, Transform.Translation(1000, 0, 0)) { Name = "Door", Layer = shelf };
+        var third = new BlockReference(door, Transform.Translation(2000, 0, 0)) { Name = "Door", IsHidden = true };
+        document.Root.Entities.Add(first);
+        document.Root.Entities.Add(second);
+        document.Root.Entities.Add(third);
+        document.Animations.Add(new Animation("Open",
+            [new AnimationChannel(second, AnimatedProperty.Translation, AnimationInterpolation.Linear, [0, 1], [0, 0, 0, 0, 500, 0])]));
+        var handle = (AnchorEntity)withHandle.Entities[1];
+        document.Attach(new Attachment(third, [second], handle, Attachment.OffsetOf(third, [second], handle)));
+
+        Document copy = RoundTrip(document);
+
+        BlockReference[] doors = [.. copy.Root.Entities.OfType<BlockReference>().Where(reference => reference.Name == "Door")];
+        Assert.Equal(3, doors.Length);
+        Assert.Equal([null, "Shelves", null], doors.Select(reference => reference.Layer?.Name));
+        Assert.Equal([false, false, true], doors.Select(reference => reference.IsHidden));
+        Assert.Same(doors[1], Assert.Single(Assert.Single(copy.Animations).Targets));
+        Attachment attachment = Assert.Single(copy.Attachments);
+        Assert.Same(doors[2], attachment.Follower);
+        Assert.Same(doors[1], Assert.Single(attachment.Chain));
     }
 
     [Fact]

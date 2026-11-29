@@ -60,8 +60,8 @@ internal static class EditCommand
             {
                 console.WriteLine(Run(operation, document, session, formats, warnings));
             }
+            writer.Write(document, outputFile.FullName, warnings);
             CommandErrors.WriteWarnings(parseResult, warnings);
-            writer.Write(document, outputFile.FullName);
             console.WriteLine($"Wrote {outputFile.Name}.");
             return 0;
         }));

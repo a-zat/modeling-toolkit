@@ -37,6 +37,7 @@ internal unsafe struct MeshInfo
     public float* TextureCoordinates;
     public int* Triangles;
     public nint Name;
+    public int Node;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -45,6 +46,7 @@ internal unsafe struct ReferenceInfo
     public nint Name;
     public int Block;
     public fixed double Transform[12];
+    public int Node;
 }
 
 [StructLayout(LayoutKind.Sequential)]

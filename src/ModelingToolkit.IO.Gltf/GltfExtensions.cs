@@ -1,7 +1,6 @@
-using System.Buffers.Binary;
 using System.Text.Json;
 
-namespace ModelingToolkit.Kernel.Occt.IO;
+namespace ModelingToolkit.IO.Gltf;
 
 /// <summary>
 /// Checks the glTF extensions a file lists against those the reader of OpenCASCADE supports, which skips what it cannot
@@ -14,34 +13,16 @@ internal static class GltfExtensions
         ["EXT_texture_webp", "KHR_binary_glTF", "KHR_draco_mesh_compression", "KHR_materials_common",
          "KHR_materials_variants"]; // the last one read by GltfVariants
 
-    private const uint GlbMagic = 0x46546C67;
-    private const uint GlbJsonChunk = 0x4E4F534A;
-    private const int GlbHeaderSize = 20;
-
     /// <summary>
     /// Refuses the file when it requires an extension that is not supported, unless the extension only affects
     /// textures or materials: then, as for the unsupported extensions it only uses, a warning is added.
     /// </summary>
     /// <exception cref="InvalidDataException">The file requires extensions that would leave out geometry.</exception>
-    public static void Check(string path, ICollection<string> warnings)
+    public static void Check(GltfFile file, ICollection<string> warnings)
     {
-        string[] required;
-        string[] used;
-        try
-        {
-            if (ReadJson(path) is not { } json)
-            {
-                return;
-            }
-            using JsonDocument document = JsonDocument.Parse(json);
-            required = Names(document.RootElement, "extensionsRequired");
-            used = Names(document.RootElement, "extensionsUsed");
-        }
-        catch (JsonException)
-        {
-            // Not a glTF file: the reader reports it.
-            return;
-        }
+        string[] required = Names(file.Root, "extensionsRequired");
+        string[] used = Names(file.Root, "extensionsUsed");
+        string path = file.Path;
 
         string[] missing = [.. required.Where(name => !Supported.Contains(name) && !AffectsLookOnly(name)).Order()];
         if (missing.Length > 0)
@@ -62,31 +43,6 @@ internal static class GltfExtensions
         name.StartsWith("KHR_materials_", StringComparison.Ordinal)
         || name.StartsWith("KHR_texture_", StringComparison.Ordinal)
         || name.StartsWith("EXT_texture_", StringComparison.Ordinal);
-
-    // The JSON of a .gltf file, or the JSON chunk of a .glb file; null when the binary header is not valid.
-    private static byte[]? ReadJson(string path)
-    {
-        using FileStream stream = File.OpenRead(path);
-        Span<byte> header = stackalloc byte[GlbHeaderSize];
-        int read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
-        if (read < 4 || BinaryPrimitives.ReadUInt32LittleEndian(header) != GlbMagic)
-        {
-            return File.ReadAllBytes(path);
-        }
-
-        if (read < GlbHeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(header[16..]) != GlbJsonChunk)
-        {
-            return null;
-        }
-        uint length = BinaryPrimitives.ReadUInt32LittleEndian(header[12..]);
-        if (length > stream.Length - GlbHeaderSize)
-        {
-            return null;
-        }
-        byte[] json = new byte[length];
-        stream.ReadExactly(json);
-        return json;
-    }
 
     private static string[] Names(JsonElement root, string property) =>
         root.ValueKind == JsonValueKind.Object

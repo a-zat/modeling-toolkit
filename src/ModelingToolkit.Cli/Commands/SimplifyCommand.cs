@@ -63,7 +63,9 @@ internal static class SimplifyCommand
             var whole = new BlockReference(document.Root, Core.Geometry.Transform.Identity);
             SimplifiedComponent result = SimplifiedComponent.Of(whole, options);
             new EditSession(document).Execute(result.Command());
-            writer.Write(document, outputFile.FullName);
+            var written = new List<string>();
+            writer.Write(document, outputFile.FullName, written);
+            CommandErrors.WriteWarnings(parseResult, written);
 
             CultureInfo culture = CultureInfo.InvariantCulture;
             console.WriteLine(string.Create(culture,

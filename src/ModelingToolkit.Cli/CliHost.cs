@@ -2,6 +2,7 @@ using System.CommandLine;
 using Microsoft.Extensions.DependencyInjection;
 using ModelingToolkit.Cli.Commands;
 using ModelingToolkit.Core.IO;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.IO.Native;
 using ModelingToolkit.Kernel.Occt;
 
@@ -13,7 +14,7 @@ internal static class CliHost
     public static ServiceProvider Build()
     {
         var services = new ServiceCollection();
-        services.AddOpenCascade().AddNativeFileFormat().AddSingleton<DocumentFormats>();
+        services.AddOpenCascade().AddGltf().AddNativeFileFormat().AddSingleton<DocumentFormats>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
     }
 

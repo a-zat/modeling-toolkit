@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Kernel.Occt.Tests;
@@ -13,7 +14,7 @@ public sealed class GltfAnimationTests : IDisposable
     private static readonly Point3d[] Triangle = [new(0, 0, 0), new(0, 1, 0), new(0.1, 0, 0)];
     private static readonly Vector3d PanelOffset = new(0.5, 0, 0);
 
-    private readonly GltfReader _reader = new();
+    private readonly GltfReader _reader = new(new OcctGltfSceneReader());
     private readonly List<string> _warnings = [];
     private readonly string _folder = Directory.CreateTempSubdirectory("mtk-gltf-animation-tests-").FullName;
 

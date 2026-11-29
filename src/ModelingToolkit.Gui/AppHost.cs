@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ModelingToolkit.Core.IO;
 using ModelingToolkit.Gui.ViewModels;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.IO.Native;
 using ModelingToolkit.Kernel.Occt;
 
@@ -13,7 +14,7 @@ internal static class AppHost
     {
         var services = new ServiceCollection();
 
-        services.AddOpenCascade().AddNativeFileFormat().AddSingleton<DocumentFormats>();
+        services.AddOpenCascade().AddGltf().AddNativeFileFormat().AddSingleton<DocumentFormats>();
         services.AddSingleton<IAppearance, Appearance>();
         services.AddSingleton<ISettingsStore, JsonSettingsStore>();
         services.AddTransient<MainWindowViewModel>();

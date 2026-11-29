@@ -1,7 +1,7 @@
 using System.Text.Json;
 using ModelingToolkit.Core.Model;
 
-namespace ModelingToolkit.Kernel.Occt.IO;
+namespace ModelingToolkit.IO.Gltf;
 
 /// <summary>
 /// Reads the variants of a glTF file into a document that OpenCASCADE read: the sets of variants of blocks and the

@@ -30,8 +30,8 @@ internal static class ConvertCommand
 
             var warnings = new List<string>();
             Document document = reader.Read(inputFile.FullName, warnings);
+            writer.Write(document, outputFile.FullName, warnings);
             CommandErrors.WriteWarnings(parseResult, warnings);
-            writer.Write(document, outputFile.FullName);
 
             console.WriteLine(
                 $"Converted {inputFile.Name} ({reader.FormatName}) to {outputFile.Name} ({writer.FormatName}).");

@@ -13,6 +13,8 @@
 #include <RWGltf_CafReader.hxx>
 #include <RWMesh_CoordinateSystem.hxx>
 #include <RWMesh_NodeAttributes.hxx>
+#include <TCollection_ExtendedString.hxx>
+#include <TDataStd_NamedData.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
@@ -41,6 +43,7 @@ struct mtk_scene {
 
     struct Mesh {
         std::string name;
+        int32_t node = -1;
         int32_t material = -1;
         std::vector<double> vertices;
         std::vector<float> normals;
@@ -50,6 +53,7 @@ struct mtk_scene {
 
     struct Reference {
         std::string name;
+        int32_t node = -1;
         int32_t block = 0;
         std::array<double, 12> transform{};
     };
@@ -80,8 +84,8 @@ struct mtk_scene {
 static_assert(sizeof(void*) == 8, "Only 64-bit platforms are supported.");
 static_assert(sizeof(mtk_scene_info) == 24);
 static_assert(sizeof(mtk_block_info) == 24);
-static_assert(sizeof(mtk_mesh_info) == 56);
-static_assert(sizeof(mtk_reference_info) == 112);
+static_assert(sizeof(mtk_mesh_info) == 64);
+static_assert(sizeof(mtk_reference_info) == 120);
 static_assert(sizeof(mtk_material_info) == 40);
 static_assert(sizeof(mtk_texture_info) == 32);
 
@@ -256,6 +260,7 @@ private:
         if (becomes_block(occurrence)) {
             mtk_scene::Reference reference;
             reference.name = name_of(occurrence);
+            reference.node = node_of(occurrence);
             reference.block = block_indices_.at(occurrence.TShape().get());
             reference.transform = to_matrix(occurrence.Location().Transformation());
             scene_->references.push_back(std::move(reference));
@@ -269,6 +274,8 @@ private:
                     name = name_of(occurrence.Located(TopLoc_Location()));
                 }
                 scene_->meshes.back().name = std::move(name);
+                int32_t node = node_of(occurrence);
+                scene_->meshes.back().node = node >= 0 ? node : node_of(occurrence.Located(TopLoc_Location()));
             }
         } else {
             ++skipped_shapes_;
@@ -332,6 +339,17 @@ private:
     std::string name_of(const TopoDS_Shape& shape) const {
         const RWMesh_NodeAttributes* attributes = find_attributes(attributes_, shape);
         return attributes != nullptr ? attributes->Name.ToCString() : std::string();
+    }
+
+    // The tag of the node of the file a shape was read from: the integer "mtkNode" of its extras, which the reader keeps
+    // as named data of the shape; -1 for none.
+    int32_t node_of(const TopoDS_Shape& shape) const {
+        const RWMesh_NodeAttributes* attributes = find_attributes(attributes_, shape);
+        static const TCollection_ExtendedString key("mtkNode");
+        if (attributes == nullptr || attributes->NamedData.IsNull() || !attributes->NamedData->HasInteger(key)) {
+            return -1;
+        }
+        return attributes->NamedData->GetInteger(key);
     }
 
     int32_t material_index(const TopoDS_Face& face) {
@@ -530,7 +548,8 @@ mtk_status mtk_scene_get_mesh(const mtk_scene* scene, int32_t index, mtk_mesh_in
                      data_or_null(mesh.normals),
                      data_or_null(mesh.texture_coordinates),
                      data_or_null(mesh.triangles),
-                     mesh.name.empty() ? nullptr : mesh.name.c_str()};
+                     mesh.name.empty() ? nullptr : mesh.name.c_str(),
+                     mesh.node};
         return MTK_STATUS_OK;
     });
 }
@@ -545,6 +564,7 @@ mtk_status mtk_scene_get_reference(const mtk_scene* scene, int32_t index, mtk_re
         out_reference->name = reference.name.c_str();
         out_reference->block = reference.block;
         std::copy(reference.transform.begin(), reference.transform.end(), out_reference->transform);
+        out_reference->node = reference.node;
         return MTK_STATUS_OK;
     });
 }

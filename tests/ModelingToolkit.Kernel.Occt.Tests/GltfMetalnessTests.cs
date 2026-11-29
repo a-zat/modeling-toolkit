@@ -1,4 +1,5 @@
 using ModelingToolkit.Core.Model;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Kernel.Occt.Tests;
@@ -15,7 +16,7 @@ public sealed class GltfMetalnessTests : IDisposable
     [InlineData("""{ "baseColorFactor": [0.8, 0.7, 0.5, 1], "metallicFactor": 0.25 }""", 0.25f)]
     public void Metalness_a_file_leaves_out_is_none_and_one_it_states_is_kept(string pbr, float expected)
     {
-        Document document = new GltfReader().Read(Write($$"""{ "name": "Paint", "pbrMetallicRoughness": {{pbr}} }"""), []);
+        Document document = new GltfReader(new OcctGltfSceneReader()).Read(Write($$"""{ "name": "Paint", "pbrMetallicRoughness": {{pbr}} }"""), []);
 
         Assert.Equal(expected, Assert.Single(document.Materials, material => material.Name == "Paint").Metallic);
     }

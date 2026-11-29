@@ -6,6 +6,7 @@ using ModelingToolkit.Gui.ViewModels;
 using ModelingToolkit.Gui.Viewport;
 using ModelingToolkit.IO.Native;
 using ModelingToolkit.Kernel.Occt;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Gui.Tests;
@@ -315,7 +316,7 @@ public sealed class EditingTests
 
     private static async Task<MainWindowViewModel> OpenBox()
     {
-        var viewModel = new MainWindowViewModel(new DocumentFormats([new GltfReader()], []), new NoAppearance());
+        var viewModel = new MainWindowViewModel(new DocumentFormats([new GltfReader(new OcctGltfSceneReader())], []), new NoAppearance());
         await viewModel.LoadAsync(Paths.Asset("gltf", "Box.glb"));
         return viewModel;
     }

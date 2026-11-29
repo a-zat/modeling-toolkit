@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using ModelingToolkit.Core.Geometry;
 using ModelingToolkit.Core.Model;
+using ModelingToolkit.IO.Gltf;
 using ModelingToolkit.Kernel.Occt.IO;
 
 namespace ModelingToolkit.Kernel.Occt.Tests;
@@ -11,7 +12,7 @@ namespace ModelingToolkit.Kernel.Occt.Tests;
 // from metres and Y up to millimetres and Z up.
 public sealed class GltfReaderTests : IDisposable
 {
-    private readonly GltfReader _reader = new();
+    private readonly GltfReader _reader = new(new OcctGltfSceneReader());
     private readonly List<string> _warnings = [];
     private readonly string _folder = Directory.CreateTempSubdirectory("mtk-gltf-tests-").FullName;
 
@@ -20,7 +21,7 @@ public sealed class GltfReaderTests : IDisposable
     [Fact]
     public void Reading_reports_its_progress_and_stops_when_cancelled()
     {
-        var reader = new GltfReader();
+        var reader = new GltfReader(new OcctGltfSceneReader());
         var progress = new RecordingProgress();
         using var cancelling = new CancellationTokenSource();
 
