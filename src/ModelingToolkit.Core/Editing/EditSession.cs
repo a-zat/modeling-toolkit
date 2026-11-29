@@ -26,6 +26,9 @@ public sealed class EditSession
     /// <summary>The name of the command that <see cref="Undo"/> reverts; null when there is none.</summary>
     public string? UndoName => CanUndo ? _undo.Peek().Name : null;
 
+    /// <summary>Whether a command is the one that <see cref="Undo"/> reverts: the last one done, and not undone since.</summary>
+    public bool IsLastDone(IEditCommand command) => _undo.TryPeek(out IEditCommand? top) && ReferenceEquals(top, command);
+
     /// <summary>The name of the command that <see cref="Redo"/> applies again; null when there is none.</summary>
     public string? RedoName => CanRedo ? _redo.Peek().Name : null;
 

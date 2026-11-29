@@ -181,7 +181,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         OnToolMeasurementChanged(this, EventArgs.Empty);
 
         IsWalking = false; // the view turns to the new document
-        IsPlacingWalk = false;
+        EndMode();
         Properties.Know(document, root, statistics);
         Properties.IsOfBlock = !ReferenceEquals(root, document.Root);
         _viewPoints = null;
@@ -215,7 +215,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (!value)
         {
             ActiveTool.Deactivate();
-            IsPlacingWalk = false;
+            EndMode();
             IsWalking = false; // its view lets its viewer go
         }
         else if (Session is not null && !_shell.IsRendered && !ActiveTool.IsActive)
@@ -521,11 +521,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    // The anchor or point of view to add by the next click in the 3D view, on the component at the end of the path.
-    private (AnchorKind Kind, IReadOnlyList<Entity> Target)? _placingAnchor;
-
     /// <summary>Whether the next click in the 3D view places an anchor or a point of view on the component selected.</summary>
-    public bool IsPlacingAnchor => _placingAnchor is not null;
+    public bool IsPlacingAnchor => _mode is PlaceAnchorMode;
 
     // Begins to place an anchor or a point of view on the component selected; Escape cancels.
     private void PlaceAnchor(AnchorKind kind)
@@ -534,16 +531,37 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             return;
         }
-        _placingAnchor = (kind, path);
-        _shell.StatusMessage = PlacingHint(_placingAnchor.Value);
+        BeginMode(new PlaceAnchorMode(kind, path, AddAnchor));
     }
 
-    private static string PlacingHint((AnchorKind Kind, IReadOnlyList<Entity> Target) placing)
+    // What the clicks in the 3D view do for a while, in place of the tool; null for the tool.
+    private ViewMode? _mode;
+
+    private void BeginMode(ViewMode mode)
     {
-        string name = placing.Target[^1] is BlockReference component ? component.Name ?? component.Block.Name : "the component";
-        return placing.Kind == AnchorKind.PointOfView
-            ? $"Click on {name} where to look from: the eyes are above the point clicked. Escape cancels."
-            : $"Click on {name} where to put the anchor. Escape cancels.";
+        _mode = mode;
+        _shell.StatusMessage = mode.Hint;
+        OnModeChanged();
+    }
+
+    private void EndMode()
+    {
+        if (_mode is null)
+        {
+            return;
+        }
+        _mode = null;
+        OnModeChanged();
+    }
+
+    private void OnModeChanged()
+    {
+        OnPropertyChanged(nameof(IsPlacingAnchor));
+        OnPropertyChanged(nameof(IsPlacingWalk));
+        OnPropertyChanged(nameof(IsWalkActive));
+        OnPropertyChanged(nameof(SelectedPaths));
+        OnPropertyChanged(nameof(ShownElements));
+        ShowOverlay();
     }
 
     // Looks from a point of view of a component, walking: from where the walk is, or from below it.
@@ -749,35 +767,18 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private void ViewInput(ViewportPick input)
     {
-        if (_placingAnchor is { } placing)
+        if (_mode is { } mode)
         {
             if (input.Kind == ViewportInputKind.Click)
             {
-                // On the component it is for, where it was clicked.
-                if (input.Path is { } path && path.Count > placing.Target.Count &&
-                    EntityPaths.StartsWith(path, placing.Target))
+                if (mode.Click(input))
                 {
-                    _placingAnchor = null;
-                    AddAnchor(new AnchorRequest(placing.Target, input.Point, placing.Kind));
+                    EndMode();
                 }
-                else
+                else if (ReferenceEquals(_mode, mode))
                 {
-                    _shell.StatusMessage = PlacingHint(placing);
+                    _shell.StatusMessage = mode.Hint;
                 }
-            }
-            return;
-        }
-        if (IsPlacingWalk)
-        {
-            if (input.Kind == ViewportInputKind.Click && input.Path is not null)
-            {
-                // On a wall, stands on the floor of the model; on a surface facing up, on it.
-                double floor = Document?.GetBoundingBox() is { IsEmpty: false } box ? box.Min.Z : 0;
-                // The face as seen from where the click was made, whichever way its triangle is wound.
-                System.Numerics.Vector3 normal = input.Ray is { } ray &&
-                    input.Normal.X * ray.Direction.X + input.Normal.Y * ray.Direction.Y + input.Normal.Z * ray.Direction.Z > 0
-                    ? -input.Normal : input.Normal;
-                StartWalkAt(normal.Z > 0.5f ? input.Point : BeforeWall(input.Point, normal, floor));
             }
             return;
         }
@@ -854,9 +855,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// </summary>
     public void Escape()
     {
-        if (_placingAnchor is not null)
+        if (_mode is not null)
         {
-            _placingAnchor = null;
+            EndMode();
             _shell.StatusMessage = string.Empty;
             return;
         }
@@ -871,10 +872,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             Seat = null;
             return;
         }
-        if (IsWalking || IsPlacingWalk)
+        if (IsWalking)
         {
             IsWalking = false;
-            IsPlacingWalk = false;
             _shell.StatusMessage = string.Empty;
             return;
         }
@@ -1050,7 +1050,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Point3d anchor = PlacingPoint(one);
         return ((SelectTool)select.Tool).Place(anchor, () =>
         {
-            if (Session is { CanUndo: true } session && session.UndoName == command.Name && one.Owner is not null)
+            if (Session is { } session && session.IsLastDone(command) && one.Owner is not null)
             {
                 session.Undo();
             }
@@ -1292,11 +1292,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// Whether the next click in the 3D view chooses where to stand, to walk from there: the pointer is a person with a
     /// cross under it. The inspector closes when the walk begins, to see more of the view.
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsWalkActive), nameof(SelectedPaths), nameof(ShownElements))]
-    public partial bool IsPlacingWalk { get; set; }
-
-    partial void OnIsPlacingWalkChanged(bool value) => ShowOverlay();
+    public bool IsPlacingWalk => _mode is PlaceWalkMode;
 
     /// <summary>Where the walk begins, on the floor; null for the middle of what the camera looks at.</summary>
     [ObservableProperty]
@@ -1311,11 +1307,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (IsWalking || IsPlacingWalk)
         {
             IsWalking = false;
-            IsPlacingWalk = false;
+            EndMode();
             return;
         }
-        IsPlacingWalk = true;
-        _shell.StatusMessage = "Click where to stand; Escape cancels.";
+        BeginMode(new PlaceWalkMode(StartWalkFrom));
     }
 
     // On the floor of the model, in front of the wall that was clicked, on the side it faces, rather than in it.
@@ -1326,10 +1321,21 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         return new Point3d(point.X + x * away, point.Y + y * away, floor);
     }
 
+    // From what is clicked: on a wall, standing on the floor of the model in front of it; on a surface facing up, on it.
+    private void StartWalkFrom(ViewportPick input)
+    {
+        double floor = Document?.GetBoundingBox() is { IsEmpty: false } box ? box.Min.Z : 0;
+        // The face as seen from where the click was made, whichever way its triangle is wound.
+        System.Numerics.Vector3 normal = input.Ray is { } ray &&
+            input.Normal.X * ray.Direction.X + input.Normal.Y * ray.Direction.Y + input.Normal.Z * ray.Direction.Z > 0
+            ? -input.Normal : input.Normal;
+        StartWalkAt(normal.Z > 0.5f ? input.Point : BeforeWall(input.Point, normal, floor));
+    }
+
     private void StartWalkAt(Point3d point)
     {
         WalkStart = point;
-        IsPlacingWalk = false;
+        EndMode();
         _shell.IsInspectorOpen = false;
         _shell.StatusMessage = string.Empty;
         IsWalking = true;

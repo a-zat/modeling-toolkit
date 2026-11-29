@@ -127,6 +127,25 @@ public sealed class EditSessionTests
         Assert.Throws<InvalidOperationException>(() => session.Execute(new RenameCommand(mesh, "A")));
     }
 
+    [Fact]
+    public void The_last_command_done_is_known_by_itself_not_by_its_name()
+    {
+        var document = new Document();
+        MeshEntity mesh = Triangle();
+        document.Root.Entities.Add(mesh);
+        var session = new EditSession(document);
+        var first = new RenameCommand(mesh, "A");
+        var second = new RenameCommand(mesh, "B");
+
+        session.Execute(first);
+        session.Execute(second);
+
+        Assert.True(session.IsLastDone(second));
+        Assert.False(session.IsLastDone(first)); // of the same name
+        session.Undo();
+        Assert.True(session.IsLastDone(first));
+    }
+
     private sealed class RefusingCommand : IEditCommand
     {
         public string Name => "Refuse";
