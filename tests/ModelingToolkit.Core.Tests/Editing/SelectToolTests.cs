@@ -54,7 +54,7 @@ public sealed class SelectToolTests
         _tool.Click(On(Face(_right), ToolModifiers.Shift));
         _tool.Click(On(Face(_left), ToolModifiers.Shift));
 
-        Assert.Equal([[_right], [_left]], _host.Toggled);
+        Assert.Equal([[_right]], _host.Entities.Paths); // the left one, selected first, taken out again
         Assert.Empty(_host.Opened);
     }
 
@@ -130,19 +130,23 @@ public sealed class SelectToolTests
 
         public ElementSelection Elements { get; } = new(document);
 
-        public IReadOnlyList<Entity>? SelectedEntity { get; private set; }
+        public EntitySelection Entities { get; } = new(document);
 
-        public void SelectEntity(IReadOnlyList<Entity>? path) => SelectedEntity = path;
+        public SnapKinds Snaps => SnapKinds.All;
+
+        public IReadOnlyList<Entity>? SelectedEntity => Entities.Primary;
+
+        public void SelectEntity(IReadOnlyList<Entity>? path) => Entities.Select(path);
 
         public List<BlockReference> Opened { get; } = [];
 
         public void Open(BlockReference reference) => Opened.Add(reference);
 
-        public List<IReadOnlyList<Entity>> Toggled { get; } = [];
-
-        public void ToggleEntity(IReadOnlyList<Entity> path) => Toggled.Add(path);
-
         public void ShowPreview(ToolPreview preview)
+        {
+        }
+
+        public void PreviewPlacement(BlockReference reference, Transform? transform)
         {
         }
 

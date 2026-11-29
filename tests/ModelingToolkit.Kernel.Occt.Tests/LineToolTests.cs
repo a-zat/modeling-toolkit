@@ -144,19 +144,28 @@ public sealed class LineToolTests
 
         public ElementSelection Elements { get; } = new(document, block);
 
-        public IReadOnlyList<Entity>? SelectedPath { get; set; }
+        public EntitySelection Entities { get; } = new(document, block);
 
-        public IReadOnlyList<Entity>? SelectedEntity => SelectedPath;
+        /// <summary>The path selected last, which the tools take; set, it is selected alone.</summary>
+        public IReadOnlyList<Entity>? SelectedPath
+        {
+            get => Entities.Primary;
+            set => Entities.Select(value);
+        }
 
         public ToolPreview Preview { get; private set; } = ToolPreview.Empty;
 
         public List<string> Reports { get; } = [];
 
-        public void SelectEntity(IReadOnlyList<Entity>? path)
+        public void Open(BlockReference reference)
         {
         }
 
         public void ShowPreview(ToolPreview preview) => Preview = preview;
+
+        public void PreviewPlacement(BlockReference reference, Transform? transform)
+        {
+        }
 
         public void Report(string message) => Reports.Add(message);
     }

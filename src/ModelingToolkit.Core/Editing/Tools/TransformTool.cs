@@ -35,7 +35,7 @@ public abstract class TransformTool : DrawingTool
     protected override IEnumerable<Inference> Grips() => Target is null ? GripsFor(Selected) : [];
 
     // The entity selected, when it is one of the block being edited.
-    private Entity? Selected => Host.SelectedEntity is { } path ? Host.Context.Reach(path) : null;
+    private Entity? Selected => Host.Entities.Primary is { } path ? Host.Context.Reach(path) : null;
 
     private IReadOnlyList<Inference> GripsFor(Entity? entity)
     {
@@ -110,7 +110,7 @@ public abstract class TransformTool : DrawingTool
     {
         ArgumentNullException.ThrowIfNull(pick);
         // What is clicked is taken as a click selects it: the entity of the block being edited that holds it.
-        IReadOnlyList<Entity>? path = Host.SelectedEntity ?? (pick.Path is [{ } picked, ..] ? [picked] : null);
+        IReadOnlyList<Entity>? path = Host.Entities.Primary ?? (pick.Path is [{ } picked, ..] ? [picked] : null);
         Target = path is null ? null : Host.Context.Reach(path);
         if (Target is null)
         {

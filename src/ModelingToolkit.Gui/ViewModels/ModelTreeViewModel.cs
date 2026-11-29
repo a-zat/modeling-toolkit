@@ -29,27 +29,90 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     /// The nodes selected in the outline, with Command or Shift: <see cref="SelectedNode"/> is the one that the rest of
     /// the application shows; the commands of the outline on one of them work on all.
     /// </summary>
+    /// <remarks>
+    /// The nodes of entities follow the selection of the workspace (<see cref="Selection"/>), which the outline changes
+    /// as its nodes are clicked; the model and the geometry of a block are nodes that select no entity.
+    /// </remarks>
     public System.Collections.ObjectModel.ObservableCollection<object> SelectedNodes { get; } = [];
+
+    /// <summary>The entities selected, which the nodes show; null before a block is shown.</summary>
+    public EntitySelection? Selection { get; private set; }
+
+    private bool _ownsSelection; // made by the outline, when it was shown without one
+    private bool _syncing; // while the nodes follow the selection, or the selection the nodes
+
+    public ModelTreeViewModel()
+    {
+        SelectedNodes.CollectionChanged += (_, _) => TakeNodes();
+    }
+
+    // No node selected is no entity selected, as in the outline, where a node selected is always among those selected.
+    partial void OnSelectedNodeChanged(ModelNodeViewModel? value)
+    {
+        if (value is null && !_syncing)
+        {
+            _syncing = true;
+            SelectedNodes.Clear();
+            _syncing = false;
+        }
+        TakeNodes();
+    }
+
+    // The nodes selected in the outline, those of entities, become the selection, the one selected last last.
+    private void TakeNodes()
+    {
+        if (_syncing || Selection is not { } selection)
+        {
+            return;
+        }
+        _syncing = true;
+        try
+        {
+            IEnumerable<ModelNodeViewModel> nodes = SelectedNodes.OfType<ModelNodeViewModel>()
+                .Where(node => !ReferenceEquals(node, SelectedNode))
+                .Append(SelectedNode).OfType<ModelNodeViewModel>();
+            selection.Select([.. nodes.Where(node => node.Entity is not null).Select(node => node.Path!)], add: false);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    // The nodes follow the selection, opening the nodes above those selected.
+    private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (_syncing || Selection is not { } selection)
+        {
+            return;
+        }
+        _syncing = true;
+        try
+        {
+            List<ModelNodeViewModel> nodes = [.. selection.Paths.Select(Find).OfType<ModelNodeViewModel>()];
+            SelectedNodes.Clear();
+            SelectedNode = nodes.LastOrDefault();
+            foreach (ModelNodeViewModel node in nodes.Where(node => !SelectedNodes.Contains(node)))
+            {
+                SelectedNodes.Add(node);
+            }
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
 
     // The nodes a command on a node works on: all those selected, when it is one of several, without those inside
     // another one; else the node alone.
     private List<ModelNodeViewModel> TargetsOf(ModelNodeViewModel node)
     {
-        List<ModelNodeViewModel> selected = [.. SelectedNodes.OfType<ModelNodeViewModel>().Where(n => n.Entity is not null)];
-        if (selected.Count < 2 || !selected.Contains(node))
+        if (node.Path is not { } path || Selection is not { Count: > 1 } selection || !selection.Contains(path))
         {
             return [node];
         }
-        var entities = new HashSet<Entity>(selected.Select(n => n.Entity!), ReferenceEqualityComparer.Instance);
-        return [.. selected.Where(n => !n.Path.Take(n.Path.Count - 1).Any(entities.Contains))];
+        return [.. selection.Targets.Select(Find).OfType<ModelNodeViewModel>()];
     }
-
-    /// <summary>
-    /// The nodes the commands of the outline act on: the one selected last with the others selected, less those inside
-    /// another of them; none when no entity is selected.
-    /// </summary>
-    internal List<ModelNodeViewModel> SelectedTargets() =>
-        SelectedNode is { Entity: not null } node ? TargetsOf(node) : [];
 
     // The commands of the nodes, each built in the document as it is, applied from the last entity of each block to the
     // first, so that undoing puts each back where it was.
@@ -84,10 +147,9 @@ public sealed partial class ModelTreeViewModel : ObservableObject
                 return;
             }
         }
-        List<IEditCommand> commands = [.. InBlockOrder(targets).Select(n => new DeleteCommand(n.Entity!))];
-        if (commands.Count > 0)
+        if (Core.Editing.DeleteCommand.Of(targets.Select(n => n.Entity!)) is { } command)
         {
-            edit(commands.Count == 1 ? commands[0] : new CompositeCommand("Delete", commands));
+            edit(command);
         }
     }
 
@@ -293,13 +355,21 @@ public sealed partial class ModelTreeViewModel : ObservableObject
 
     /// <summary>
     /// Shows the structure of a block, the model of a document or another of its blocks, and follows the changes of the
-    /// document; nothing for null.
+    /// document and the selection of its entities, one of its own without it; nothing for null.
     /// </summary>
-    public void Show(Block? root)
+    public void Show(Block? root, EntitySelection? selection = null)
     {
         if (_document is not null)
         {
             _document.Changed -= OnDocumentChanged;
+        }
+        if (Selection is { } before)
+        {
+            before.Changed -= OnSelectionChanged;
+            if (_ownsSelection)
+            {
+                before.Dispose();
+            }
         }
         Document? document = root?.Document;
         _document = document;
@@ -307,10 +377,20 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         {
             document.Changed += OnDocumentChanged;
         }
+        _ownsSelection = selection is null && root is not null && document is not null;
+        Selection = selection ?? (_ownsSelection ? new EntitySelection(document!, root!) : null);
+        if (Selection is not null)
+        {
+            Selection.Changed += OnSelectionChanged;
+        }
 
+        _syncing = true;
+        SelectedNodes.Clear();
         SelectedNode = null;
+        _syncing = false;
         Model = root is null ? null : ModelNodeViewModel.ForRoot(root);
         Model?.ShowRootVariants(_rootVariants);
+        OnSelectionChanged(this, EventArgs.Empty);
     }
 
     private IReadOnlyDictionary<string, string> _rootVariants = new Dictionary<string, string>();
@@ -362,69 +442,29 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Selects the node of a path, the entities from the model to the node, opening the nodes above it. Null, or a
-    /// path that is not in the document, selects none.
+    /// Selects the node of a path, the entities from the model to the node, opening the nodes above it; the empty path
+    /// selects the node of the model, null, or a path that is not in the document, none.
     /// </summary>
     [RelayCommand]
     private void Select(IReadOnlyList<Entity>? path)
     {
-        SelectedNode = path is null ? null : Find(path);
+        if (path is [])
+        {
+            SelectedNode = Model; // no entity
+            return;
+        }
+        Selection?.Select(path);
+        OnSelectionChanged(this, EventArgs.Empty); // the node again, if another one was shown, such as the model
     }
 
     /// <summary>
     /// Selects the nodes of paths, in place of those selected or after them; the last one is <see cref="SelectedNode"/>.
     /// None, in place of the others, selects none.
     /// </summary>
-    public void SelectAll(IReadOnlyList<IReadOnlyList<Entity>> paths, bool add)
-    {
-        ArgumentNullException.ThrowIfNull(paths);
-        List<ModelNodeViewModel> nodes = [.. paths.Select(Find).OfType<ModelNodeViewModel>()];
-        if (nodes.Count == 0)
-        {
-            if (!add)
-            {
-                SelectedNode = null;
-            }
-            return;
-        }
-        List<ModelNodeViewModel> before = add ? Selected() : [];
-        SelectedNodes.Clear();
-        SelectedNode = nodes[^1];
-        foreach (ModelNodeViewModel node in before.Concat(nodes).Where(node => !SelectedNodes.Contains(node)))
-        {
-            SelectedNodes.Add(node);
-        }
-    }
+    public void SelectAll(IReadOnlyList<IReadOnlyList<Entity>> paths, bool add) => Selection?.Select(paths, add);
 
     /// <summary>Adds the node of a path to those selected, or takes it out when it is one of them.</summary>
-    public void Toggle(IReadOnlyList<Entity> path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        if (Find(path) is not { } node)
-        {
-            return;
-        }
-        List<ModelNodeViewModel> selected = Selected();
-        if (!selected.Contains(node))
-        {
-            SelectAll([path], add: true);
-            return;
-        }
-        SelectedNodes.Remove(node);
-        if (ReferenceEquals(SelectedNode, node))
-        {
-            List<ModelNodeViewModel> rest = [.. selected.Where(other => !ReferenceEquals(other, node))];
-            SelectedNode = rest.LastOrDefault();
-            foreach (ModelNodeViewModel other in rest.Where(other => !SelectedNodes.Contains(other)))
-            {
-                SelectedNodes.Add(other); // which the selected node may have replaced
-            }
-        }
-    }
-
-    // The nodes selected: those of the outline, with the one selected last, which a click selects alone.
-    private List<ModelNodeViewModel> Selected() =>
-        [.. SelectedNodes.OfType<ModelNodeViewModel>().Append(SelectedNode).OfType<ModelNodeViewModel>().Distinct()];
+    public void Toggle(IReadOnlyList<Entity> path) => Selection?.Toggle(path);
 
     // The node of a path, opening the nodes above it; null for a path not in the document.
     private ModelNodeViewModel? Find(IReadOnlyList<Entity> path)

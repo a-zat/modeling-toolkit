@@ -31,7 +31,7 @@ public sealed class SimplifyTool(Action<IReadOnlyList<Entity>> open) : Tool
         {
             return;
         }
-        Host.SelectEntity(path);
+        Host.Entities.Select(path);
         if (input.ClickCount == 2)
         {
             _open(path);

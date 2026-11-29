@@ -43,7 +43,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
     {
         get
         {
-            if (!IsActive || Host.SelectedEntity is not { } path || Host.Context.Reach(path) is not { } entity)
+            if (!IsActive || Host.Entities.Primary is not { } path || Host.Context.Reach(path) is not { } entity)
             {
                 return null;
             }
@@ -194,7 +194,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         }
         if (grab.Handle.Kind != HandleKind.Rotate)
         {
-            IReadOnlyList<Entity>? selected = Host.SelectedEntity;
+            IReadOnlyList<Entity>? selected = Host.Entities.Primary;
             Entity entity = grab.Handles.Entity;
             Block? owner = entity.Owner;
             int index = owner?.Entities.IndexOf(entity) ?? -1;
@@ -212,7 +212,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             return;
         }
         Transform placement = grab.Handles.Placement;
-        IReadOnlyList<Entity>? path = Host.SelectedEntity;
+        IReadOnlyList<Entity>? path = Host.Entities.Primary;
         Entity turned = grab.Handles.Entity;
         Block? block = turned.Owner;
         int at = block?.Entities.IndexOf(turned) ?? -1;
@@ -233,7 +233,7 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         if (selected is { Count: > 0 } && owner is not null && entity.Owner is null &&
             index >= 0 && index < owner.Entities.Count)
         {
-            Host.SelectEntity([.. selected.Take(selected.Count - 1), owner.Entities[index]]);
+            Host.Entities.Select([.. selected.Take(selected.Count - 1), owner.Entities[index]]);
         }
     }
 
@@ -308,19 +308,19 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
         ArgumentNullException.ThrowIfNull(input);
         if (_placing is not null)
         {
-            IReadOnlyList<Entity>? selected = Host.SelectedEntity;
+            IReadOnlyList<Entity>? selected = Host.Entities.Primary;
             _mover!.Click(input);
             StopPlacing();
             if (selected is not null)
             {
-                Host.SelectEntity(selected); // still selected, to take it by its handles
+                Host.Entities.Select(selected); // still selected, to take it by its handles
             }
             return;
         }
         IToolHost host = Host;
         if (input.Pick.Path is not { Count: > 0 } path)
         {
-            host.SelectEntity(null);
+            host.Entities.Select(null);
             host.Elements.Clear();
             return;
         }
@@ -333,12 +333,12 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             }
             else if (Adds(input.Modifiers))
             {
-                host.ToggleEntity([component]); // with the others selected
+                host.Entities.Toggle([component]); // with the others selected
             }
             else
             {
                 host.Elements.Clear();
-                host.SelectEntity([component]);
+                host.Entities.Select([component]);
             }
         }
         else if (input.ClickCount > 1)
@@ -353,18 +353,18 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             }
             else
             {
-                host.SelectEntity(null);
+                host.Entities.Select(null);
                 host.Elements.Select(element);
             }
         }
         else if (Adds(input.Modifiers))
         {
-            host.ToggleEntity(path); // a mesh, with the others selected
+            host.Entities.Toggle(path); // a mesh, with the others selected
         }
         else
         {
             host.Elements.Clear();
-            host.SelectEntity(path);
+            host.Entities.Select(path);
         }
         Hint = HintFor(input.Pick);
     }
@@ -387,10 +387,10 @@ public sealed class SelectTool(IGeometryKernel? kernel = null) : Tool
             cancelled();
             return true;
         }
-        if (host.Elements.Count > 0 || host.SelectedEntity is not null)
+        if (host.Elements.Count > 0 || host.Entities.Count > 0)
         {
             host.Elements.Clear();
-            host.SelectEntity(null);
+            host.Entities.Select(null);
             return true;
         }
         return false;

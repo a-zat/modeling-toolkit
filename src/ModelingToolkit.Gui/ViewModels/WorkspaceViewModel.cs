@@ -32,16 +32,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Properties.LookFrom = row => LookFrom(row.Anchor, row.Path);
         ModelTree.Edit = Edit;
         Layers.Edit = Edit;
-        Layers.Select = path => ModelTree.SelectCommand.Execute(path);
+        Layers.Select = path => Entities?.Select(path);
         Properties.SelectedPaths = () => SelectedPaths;
-        Properties.SelectedEntities = () =>
-            [.. ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Select(node => node.Entity).OfType<Entity>()];
-        ModelTree.SelectedNodes.CollectionChanged += (_, _) =>
-        {
-            ShowProperties(refresh: true);
-            OnPropertyChanged(nameof(SelectedPaths));
-            ShowOverlay(); // the box of the selection
-        };
+        Properties.SelectedEntities = () => [.. (Entities?.Paths ?? []).Select(path => path[^1])];
+        ModelTree.SelectedNodes.CollectionChanged += (_, _) => ShowProperties(refresh: true);
         Pose = Animations.Pose;
         Animations.PropertyChanged += OnAnimationsChanged;
         // The outline marks the parts that the options of the tab of a block hide, as its view leaves them out.
@@ -99,10 +93,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
                     Elements?.Clear();
                 }
                 ShowProperties();
-                Animations.Filter(ModelTree.SelectedNode?.Path);
-                EditingChanged?.Invoke(this, EventArgs.Empty);
-                OnPropertyChanged(nameof(SelectedPaths));
-                ShowOverlay();
             }
         };
         _rendered = shell.IsRendered;
@@ -176,6 +166,8 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Elements = new ElementSelection(document, root);
         Elements.Changed += OnElementsChanged;
         SelectedElements = [];
+        Entities = new EntitySelection(document, root);
+        Entities.Changed += OnEntitiesChanged;
         Context = new EditContext(document, root);
         Context.Removed += OnRootRemoved;
         ShowOverlay();
@@ -194,7 +186,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Properties.IsOfBlock = !ReferenceEquals(root, document.Root);
         _viewPoints = null;
         // The outline follows each change as it happens; the rest of the workspace, those made together once done.
-        ModelTree.Show(root);
+        ModelTree.Show(root, Entities);
         Layers.Show(root);
         session.Changed += OnSessionChanged;
         ShowProperties(); // of the model, nothing being selected
@@ -242,6 +234,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Session = null;
         Context = null;
         Elements = null;
+        Entities = null;
         ModelTree.Show(null);
         Layers.Show(null);
         Animations.PropertyChanged -= OnAnimationsChanged;
@@ -259,6 +252,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             Elements.Changed -= OnElementsChanged;
             Elements.Dispose();
+        }
+        if (Entities is not null)
+        {
+            Entities.Changed -= OnEntitiesChanged;
+            Entities.Dispose();
         }
         if (Context is not null)
         {
@@ -338,11 +336,11 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     [RelayCommand]
     private void WindowSelect(WindowSelection selection)
     {
-        if (Elements is null || _shell.IsBusy)
+        if (Elements is null || Entities is null || _shell.IsBusy)
         {
             return;
         }
-        ModelTree.SelectAll([.. selection.Entities.Select(entity => (IReadOnlyList<Entity>)[entity])], selection.Add);
+        Entities.Select([.. selection.Entities.Select(entity => (IReadOnlyList<Entity>)[entity])], selection.Add);
         // After the nodes, whose selection clears the elements.
         Elements.Select(selection.Elements, selection.Add);
     }
@@ -379,16 +377,27 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     /// The paths of the entities selected, in the outline or in the 3D view alike, which the view draws with their edges
     /// in the colour of the selection; the one selected last comes last. None while the view is only looked at.
     /// </summary>
-    public IReadOnlyList<IReadOnlyList<Entity>> SelectedPaths => IsLookOnly ? [] :
-    [
-        .. ModelTree.SelectedNodes.OfType<ModelNodeViewModel>().Where(node => node != ModelTree.SelectedNode)
-            .Select(node => node.Path).OfType<IReadOnlyList<Entity>>().Where(path => path.Count > 0),
-        .. ModelTree.SelectedNode is { Path: { Count: > 0 } last } ? [last] : Array.Empty<IReadOnlyList<Entity>>(),
-    ];
+    public IReadOnlyList<IReadOnlyList<Entity>> SelectedPaths => IsLookOnly ? [] : Entities?.Paths ?? [];
+
+    /// <summary>The entities selected, by their paths from the root, which the outline and the 3D view show; null without a document.</summary>
+    public EntitySelection? Entities { get; private set; }
+
+    // The selection of entities changed, in the outline, the 3D view or by a tool.
+    private void OnEntitiesChanged(object? sender, EventArgs e)
+    {
+        if (Entities is { Count: > 0 })
+        {
+            Elements?.Clear(); // a node and elements are not selected together
+        }
+        Animations.Filter(Entities?.Primary);
+        EditingChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(SelectedPaths));
+        ShowOverlay(); // the box of the selection
+    }
 
     // Whether the selection is framed by a box with handles: one component, or the one being placed.
     private bool FramedByBox => !IsLookOnly &&
-        (ModelTree.SelectedNode is { Entity: BlockReference } && SelectedPaths.Count == 1 ||
+        (Entities is { Count: 1, Primary: [.., BlockReference] } ||
          ActiveTool is SelectTool { IsPlacing: true });
 
     /// <summary>
@@ -408,7 +417,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         if (pick.Path is [{ } entity, ..] path && editable)
         {
             IReadOnlyList<Entity> target = [entity];
-            ModelTree.SelectCommand.Execute(target);
+            Entities?.Select(target);
             ShowOverlay();
             if (entity is BlockReference && ModelTree.SelectedNode is { } node)
             {
@@ -521,7 +530,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     // Begins to place an anchor or a point of view on the component selected; Escape cancels.
     private void PlaceAnchor(AnchorKind kind)
     {
-        if (ModelTree.SelectedNode is not { Entity: BlockReference, Path: { } path } || !IsEditable)
+        if (Entities?.Primary is not [.., BlockReference] path || !IsEditable)
         {
             return;
         }
@@ -556,7 +565,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     // crosses for the points of view.
     private IEnumerable<OverlayMarker> AnchorMarkers()
     {
-        if (IsLookOnly || ModelTree.SelectedNode is not { Entity: BlockReference selected, Path: { } path })
+        if (IsLookOnly || Entities?.Primary is not [.., BlockReference selected] path)
         {
             yield break;
         }
@@ -897,13 +906,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
 
         public ElementSelection Elements => owner.Elements!;
 
-        public IReadOnlyList<Entity>? SelectedEntity => owner.ModelTree.SelectedNode?.Path;
-
-        public void SelectEntity(IReadOnlyList<Entity>? path) => owner.ModelTree.SelectCommand.Execute(path);
+        public EntitySelection Entities => owner.Entities!;
 
         public SnapKinds Snaps => owner._shell.Snaps;
-
-        public void ToggleEntity(IReadOnlyList<Entity> path) => owner.ModelTree.Toggle(path);
 
         public void ShowPreview(ToolPreview preview)
         {
@@ -1032,10 +1037,10 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     {
         if (added is not [var one])
         {
-            ModelTree.SelectAll([.. added.Select(entity => (IReadOnlyList<Entity>)[entity])], add: false);
+            Entities?.Select([.. added.Select(entity => (IReadOnlyList<Entity>)[entity])], add: false);
             return false;
         }
-        _toolHost.SelectEntity([one]);
+        Entities?.Select([one]);
         if (!IsEditable || Tools.FirstOrDefault(item => item.Tool is SelectTool) is not { } select)
         {
             return false;
@@ -1391,7 +1396,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         _handleIndices = [.. indices];
         // A drag on the selection, with the select tool, moves it from the point pressed.
         GrabbablePath = IsEditable && ActiveTool is SelectTool { IsActive: true, IsPlacing: false, IsDraggingHandle: false } &&
-            SelectedHandles() is not null ? ModelTree.SelectedNode?.Path : null;
+            SelectedHandles() is not null ? Entities?.Primary : null;
         _seenHandles = SeenKey();
     }
 
@@ -1437,7 +1442,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     // The box of the selection in the 3D view, for the move and rotate tools.
     private SelectionHandles? SelectedHandles()
     {
-        if (ModelTree.SelectedNode?.Path is not { } path || Context?.Reach(path) is not { } entity)
+        if (Entities?.Primary is not { } path || Context?.Reach(path) is not { } entity)
         {
             return null;
         }
@@ -1503,7 +1508,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         IReadOnlyList<IReadOnlyList<Entity>> paths = SelectedPaths;
         Transform placement;
         BoundingBox box;
-        if (FramedByBox && ModelTree.SelectedNode is { Entity: BlockReference selected, Path: { } path })
+        if (FramedByBox && Entities?.Primary is [.., BlockReference selected] path)
         {
             placement = PlacementOf(path.Take(path.Count - 1)) * selected.Transform;
             box = selected.Block.GetBoundingBox();

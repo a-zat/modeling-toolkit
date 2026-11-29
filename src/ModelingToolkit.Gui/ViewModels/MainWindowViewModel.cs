@@ -244,7 +244,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly EntityClipboard _clipboard = new();
 
     /// <summary>Whether an entity is selected, which can be cut or copied.</summary>
-    public bool CanCopy => WorkSession is not null && !IsBusy && ActiveWorkspace.ModelTree.SelectedNode?.Entity is not null;
+    public bool CanCopy => WorkSession is not null && !IsBusy && ActiveWorkspace.Entities is { Count: > 0 };
 
     /// <summary>Whether an entity was cut or copied in the document worked on, which can be pasted.</summary>
     public bool CanPaste => WorkSession is not null && !IsBusy && _clipboard.CanPaste(WorkSession.Document);
@@ -268,7 +268,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>Whether faces or edges are selected, which can be erased, or else an entity, which can be deleted.</summary>
     public bool CanDelete => WorkSession is not null && !IsBusy && !IsTypingInField &&
         (ActiveWorkspace.SelectedElements.Any(element => element.Kind != ElementKind.Vertex) ||
-            ActiveWorkspace.ModelTree.SelectedNode?.Entity is not null);
+            ActiveWorkspace.Entities is { Count: > 0 });
 
     /// <summary>Runs a command where the document is worked on: see <see cref="WorkspaceViewModel.Edit"/>.</summary>
     public bool Edit(IEditCommand command) => ActiveWorkspace.Edit(command);
@@ -296,7 +296,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCopy))]
     private void Copy()
     {
-        _clipboard.Copy(WorkSession!.Document, [.. ActiveWorkspace.ModelTree.SelectedTargets().Select(node => node.Path)]);
+        _clipboard.Copy(WorkSession!.Document, ActiveWorkspace.Entities!.Targets);
         OnEditingChanged();
     }
 
@@ -304,10 +304,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCopy))]
     private void Cut()
     {
-        List<ModelNodeViewModel> targets = ActiveWorkspace.ModelTree.SelectedTargets();
-        _clipboard.Copy(WorkSession!.Document, [.. targets.Select(node => node.Path)]);
-        Edit(new CompositeCommand("Cut",
-            [.. ModelTreeViewModel.InBlockOrder(targets).Select(node => new DeleteCommand(node.Entity!))]));
+        IReadOnlyList<IReadOnlyList<Entity>> targets = ActiveWorkspace.Entities!.Targets;
+        _clipboard.Copy(WorkSession!.Document, targets);
+        if (Core.Editing.DeleteCommand.Of(targets.Select(path => path[^1])) is { } delete)
+        {
+            Edit(new CompositeCommand("Cut", [delete]));
+        }
         OnEditingChanged();
     }
 

@@ -268,6 +268,25 @@ public sealed class DeleteCommand : IEditCommand
 
     public string Name => "Delete";
 
+    /// <summary>
+    /// One command that deletes entities, from the last of each block to the first, so that undoing puts each back
+    /// where it was; null for none.
+    /// </summary>
+    public static IEditCommand? Of(IEnumerable<Entity> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        List<IEditCommand> commands = [.. entities.Where(entity => entity.Owner is not null)
+            .Distinct(ReferenceEqualityComparer.Instance).Cast<Entity>()
+            .OrderByDescending(entity => entity.Owner!.Entities.IndexOf(entity))
+            .Select(entity => new DeleteCommand(entity))];
+        return commands.Count switch
+        {
+            0 => null,
+            1 => commands[0],
+            _ => new CompositeCommand("Delete", commands),
+        };
+    }
+
     public void Apply() => _block.Entities.RemoveAt(_index);
 
     public void Revert() => _block.Entities.Insert(_index, _entity);
