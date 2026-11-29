@@ -102,7 +102,11 @@ public sealed class EditSession
         _running = true;
         try
         {
-            action();
+            // The changes of a command are committed together, once it is done or has refused.
+            using (Document.BeginChanges())
+            {
+                action();
+            }
         }
         finally
         {

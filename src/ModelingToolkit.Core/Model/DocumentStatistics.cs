@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using ModelingToolkit.Core.Geometry;
 
 namespace ModelingToolkit.Core.Model;
@@ -37,10 +38,34 @@ public sealed record DocumentStatistics(
     /// The counts of a block of a document, the model or another, as the root: the blocks it reaches, its meshes and
     /// shapes and those of the blocks, as placed in it; the materials and textures of the document.
     /// </summary>
+    /// <remarks>
+    /// They visit every placed vertex: they are kept, and counted again only once the document has changed
+    /// (<see cref="Document.Version"/>), so that what shows them after each change counts them once.
+    /// </remarks>
     public static DocumentStatistics Of(Document document, Block root)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(root);
+        var key = new CacheKey(document, document.Version, document.Materials.Count, document.Textures.Count,
+            document.Animations.Count);
+        if (Cache.TryGetValue(root, out Cached? cached) && cached.Key == key)
+        {
+            return cached.Statistics;
+        }
+        DocumentStatistics statistics = Count(document, root);
+        Cache.AddOrUpdate(root, new Cached(key, statistics));
+        return statistics;
+    }
+
+    // What the statistics of a block were counted from: the lists that do not raise changes are counted by their size.
+    private readonly record struct CacheKey(Document Document, long Version, int Materials, int Textures, int Animations);
+
+    private sealed record Cached(CacheKey Key, DocumentStatistics Statistics);
+
+    private static readonly ConditionalWeakTable<Block, Cached> Cache = [];
+
+    private static DocumentStatistics Count(Document document, Block root)
+    {
 
         List<Block> blocks = ReachableBlocks(root);
         List<Entity> entities = blocks.SelectMany(block => block.Entities).ToList();

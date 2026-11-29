@@ -1110,25 +1110,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void OpenSettings() => IsSettingsOpen = true;
 
-    // The animations follow a change of the document before the workspaces, which subscribe after, look at them.
     partial void OnDocumentChanged(Document? oldValue, Document? newValue)
     {
         if (oldValue is not null)
         {
-            oldValue.Changed -= OnDocumentEdited;
+            oldValue.ChangesCommitted -= OnChangesCommitted;
         }
         if (newValue is not null)
         {
-            newValue.Changed += OnDocumentEdited;
+            newValue.ChangesCommitted += OnChangesCommitted;
         }
     }
 
-    private void OnDocumentEdited(object? sender, DocumentChange change)
+    // Once the changes made together are done: the animations first, then the workspaces, which look at them.
+    private void OnChangesCommitted(object? sender, IReadOnlyList<DocumentChange> changes)
     {
         Animations.Refresh();
         if (Document is { } document)
         {
             ShowSummary(DocumentStatistics.Of(document));
+        }
+        foreach (WorkspaceViewModel workspace in Workspaces.ToArray())
+        {
+            workspace.OnChangesCommitted(changes);
         }
     }
 

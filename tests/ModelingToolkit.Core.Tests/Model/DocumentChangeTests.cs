@@ -133,4 +133,90 @@ public sealed class DocumentChangeTests
         Assert.Same(block, mesh.Owner);
         Assert.Null(block.Document);
     }
+
+    [Fact]
+    public void The_changes_of_a_command_are_committed_once_together_and_those_outside_one_alone()
+    {
+        var document = new Document();
+        var session = new Core.Editing.EditSession(document);
+        var committed = new List<IReadOnlyList<DocumentChange>>();
+        document.ChangesCommitted += (_, changes) => committed.Add(changes);
+        MeshEntity first = Triangle(), second = Triangle();
+
+        session.Execute(new Core.Editing.CompositeCommand("Add two",
+            [new Core.Editing.AddEntityCommand("Add", document.Root, first), new Core.Editing.AddEntityCommand("Add", document.Root, second)]));
+        first.Name = "First";
+
+        Assert.Equal(2, committed.Count);
+        Assert.Equal<DocumentChange>(
+            [new EntityAdded(document.Root, 0, first), new EntityAdded(document.Root, 1, second)], committed[0]);
+        Assert.Equal<DocumentChange>([new PropertyChanged(first, nameof(Entity.Name))], committed[1]);
+    }
+
+    [Fact]
+    public void Groups_nest_and_commit_when_the_outermost_ends()
+    {
+        var document = new Document();
+        var committed = new List<int>();
+        document.ChangesCommitted += (_, changes) => committed.Add(changes.Count);
+
+        using (document.BeginChanges())
+        {
+            document.Root.Entities.Add(Triangle());
+            using (document.BeginChanges())
+            {
+                document.Root.Entities.Add(Triangle());
+            }
+            Assert.Empty(committed);
+        }
+
+        Assert.Equal([2], committed);
+    }
+
+    [Fact]
+    public void What_follows_a_reference_moved_is_moved_in_the_same_group()
+    {
+        var document = new Document();
+        var leaf = new Block("Leaf");
+        var end = new AnchorEntity(Transform.Translation(500, 0, 0));
+        leaf.Entities.Add(end);
+        var chair = new Block("Chair");
+        document.Blocks.AddRange([leaf, chair]);
+        var leafReference = new BlockReference(leaf, Transform.Identity);
+        var chairReference = new BlockReference(chair, Transform.Translation(600, 0, 0));
+        document.Root.Entities.Add(leafReference);
+        document.Root.Entities.Add(chairReference);
+        document.Attach(new Attachment(chairReference, [leafReference], end,
+            Attachment.OffsetOf(chairReference, [leafReference], end)));
+        var committed = new List<IReadOnlyList<DocumentChange>>();
+        document.ChangesCommitted += (_, changes) => committed.Add(changes);
+
+        leafReference.Transform = Transform.Translation(1000, 0, 0);
+
+        IReadOnlyList<DocumentChange> changes = Assert.Single(committed);
+        Assert.Equal<DocumentChange>(
+        [
+            new PropertyChanged(leafReference, nameof(BlockReference.Transform)),
+            new PropertyChanged(chairReference, nameof(BlockReference.Transform)),
+        ], changes);
+    }
+
+    [Fact]
+    public void The_statistics_are_counted_again_only_once_the_document_changed()
+    {
+        var document = new Document();
+        document.Root.Entities.Add(Triangle());
+
+        DocumentStatistics first = DocumentStatistics.Of(document);
+        Assert.Same(first, DocumentStatistics.Of(document));
+        long version = document.Version;
+        document.Root.Entities.Add(Triangle());
+
+        Assert.True(document.Version > version);
+        DocumentStatistics second = DocumentStatistics.Of(document);
+        Assert.NotSame(first, second);
+        Assert.Equal(2, second.Meshes);
+        document.Materials.Add(new Material("Oak")); // a list that does not raise changes
+        Assert.Equal(1, DocumentStatistics.Of(document).Materials);
+    }
 }

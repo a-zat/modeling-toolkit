@@ -596,7 +596,12 @@ public sealed class ViewportView : Border, IViewCamera
         {
             SetWalking(IsWalking);
         }
-        else if ((change.Property == PoseProperty || change.Property == RootVariantsProperty) && _shownScene is not null)
+        else if (change.Property == PoseProperty && _shownScene is { } posed)
+        {
+            // Only what the references posed place moves: the model is not walked again.
+            Send(viewer => posed.ShowPose(Pose ?? new Dictionary<BlockReference, Transform>()));
+        }
+        else if (change.Property == RootVariantsProperty && _shownScene is not null)
         {
             UpdateScene();
         }
@@ -1396,18 +1401,18 @@ public sealed class ViewportView : Border, IViewCamera
     {
         if (_followedDocument is not null)
         {
-            _followedDocument.Changed -= OnDocumentChanged;
+            _followedDocument.ChangesCommitted -= OnChangesCommitted;
         }
         _followedDocument = document;
         if (document is not null)
         {
-            document.Changed += OnDocumentChanged;
+            document.ChangesCommitted += OnChangesCommitted;
         }
     }
 
     // The changes made together, such as those of one command, update the scene once, after them; those made while the
     // view is hidden, as its tab is, when it is shown again, in a new viewer.
-    private void OnDocumentChanged(object? sender, DocumentChange change)
+    private void OnChangesCommitted(object? sender, IReadOnlyList<DocumentChange> changes)
     {
         if (!IsVisible)
         {

@@ -193,10 +193,9 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Properties.Know(document, root, statistics);
         Properties.IsOfBlock = !ReferenceEquals(root, document.Root);
         _viewPoints = null;
-        // The changes of the document are those that subscribed before, the model tree first, already know.
+        // The outline follows each change as it happens; the rest of the workspace, those made together once done.
         ModelTree.Show(root);
         Layers.Show(root);
-        document.Changed += OnDocumentEdited;
         session.Changed += OnSessionChanged;
         ShowProperties(); // of the model, nothing being selected
         Document = document;
@@ -256,10 +255,6 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         {
             Session.Changed -= OnSessionChanged;
         }
-        if (Document is not null)
-        {
-            Document.Changed -= OnDocumentEdited;
-        }
         if (Elements is not null)
         {
             Elements.Changed -= OnElementsChanged;
@@ -281,9 +276,17 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
     }
 
-    private void OnDocumentEdited(object? sender, DocumentChange change)
+    /// <summary>
+    /// Follows the changes of its document once those made together are done, as the window tells it, after the
+    /// animations: the properties, the box of the selection and the points of view.
+    /// </summary>
+    internal void OnChangesCommitted(IReadOnlyList<DocumentChange> changes)
     {
-        if (change is PropertyChanged { Target: Block renamed } && ReferenceEquals(renamed, Root))
+        if (Session is null)
+        {
+            return;
+        }
+        if (changes.Any(change => change is PropertyChanged { Target: Block renamed } && ReferenceEquals(renamed, Root)))
         {
             OnPropertyChanged(nameof(Title));
         }

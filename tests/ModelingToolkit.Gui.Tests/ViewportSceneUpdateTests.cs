@@ -74,6 +74,37 @@ public sealed class ViewportSceneUpdateTests(HeadlessSession headless)
     }
 
     [Fact]
+    public void APoseMovesOnlyTheInstancesOfTheReferencesPosedAndGoesBackWhenTheyAreNoLonger()
+    {
+        var wheel = new Block("Wheel") { Entities = { Square() } };
+        var axle = new Block("Axle");
+        var left = new BlockReference(wheel, Transform.Translation(-500, 0, 0));
+        var right = new BlockReference(wheel, Transform.Translation(500, 0, 0));
+        axle.Entities.Add(left);
+        axle.Entities.Add(right);
+        var front = new BlockReference(axle, Transform.Identity);
+        var back = new BlockReference(axle, Transform.Translation(0, 2000, 0));
+        var document = new Document();
+        document.Blocks.AddRange([wheel, axle]);
+        document.Root.Entities.Add(front);
+        document.Root.Entities.Add(back);
+        (ViewportScene scene, RecordingViewer viewer) = Show(document);
+
+        Assert.True(scene.ShowPose(new Dictionary<BlockReference, Transform> { [right] = Transform.Translation(600, 0, 0) }));
+
+        // The right wheel of both axles, placed through the same reference.
+        Assert.Equal(["set instance 1", "set instance 3"], viewer.Changes.Order());
+        Assert.Equal(Transform.Translation(600, 2000, 0), viewer.Instances[3].Placement);
+        Assert.False(scene.ShowPose(new Dictionary<BlockReference, Transform> { [right] = Transform.Translation(600, 0, 0) }));
+        viewer.Forget();
+
+        scene.ShowPose(new Dictionary<BlockReference, Transform>());
+
+        Assert.Equal(Transform.Translation(500, 2000, 0), viewer.Instances[3].Placement);
+        Assert.Equal(2, viewer.Changes.Count);
+    }
+
+    [Fact]
     public async Task TheTexturesOfFacesRepeatEveryTextureSize()
     {
         // The scene decodes the textures, which needs Avalonia started, as the headless session does.

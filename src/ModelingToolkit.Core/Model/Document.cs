@@ -27,7 +27,58 @@ public sealed class Document
     /// Raised after every change of the structure of the document or of the properties of its blocks and entities,
     /// on the thread that made it. Materials and textures do not raise it.
     /// </summary>
+    /// <remarks>
+    /// Each change is raised alone, as it happens; what needs to look at the document as a whole once the changes made
+    /// together are done, such as a panel that shows it, follows <see cref="ChangesCommitted"/> instead.
+    /// </remarks>
     public event EventHandler<DocumentChange>? Changed;
+
+    /// <summary>
+    /// Raised once the changes made together are done, with all of them in the order they were made: those of a
+    /// group (<see cref="BeginChanges"/>), such as a command, once the group ends; a change made outside a group, alone,
+    /// right after <see cref="Changed"/>.
+    /// </summary>
+    public event EventHandler<IReadOnlyList<DocumentChange>>? ChangesCommitted;
+
+    /// <summary>A number that grows with every change of the document, to know that what was computed from it is stale.</summary>
+    public long Version { get; private set; }
+
+    /// <summary>
+    /// Groups the changes made until the result is disposed: <see cref="ChangesCommitted"/> is raised once, when the
+    /// outermost group ends, with all of them. Groups can be nested.
+    /// </summary>
+    public IDisposable BeginChanges()
+    {
+        _groups++;
+        return new ChangeGroup(this);
+    }
+
+    private int _groups;
+    private List<DocumentChange>? _grouped;
+
+    private void EndChanges()
+    {
+        if (--_groups > 0 || _grouped is not { } changes)
+        {
+            return;
+        }
+        _grouped = null;
+        ChangesCommitted?.Invoke(this, changes);
+    }
+
+    private sealed class ChangeGroup(Document document) : IDisposable
+    {
+        private bool _ended;
+
+        public void Dispose()
+        {
+            if (!_ended)
+            {
+                _ended = true;
+                document.EndChanges();
+            }
+        }
+    }
 
     public List<Material> Materials { get; } = [];
 
@@ -81,8 +132,6 @@ public sealed class Document
         Raise(new LayersChanged(layer, Added: false));
         return true;
     }
-    private readonly HashSet<BlockReference> _placing = new(ReferenceEqualityComparer.Instance);
-
     public BoundingBox GetBoundingBox() => Root.GetBoundingBox();
 
     /// <summary>Makes a reference follow an anchor, from where it is; raises <see cref="AttachmentsChanged"/>.</summary>
@@ -140,7 +189,17 @@ public sealed class Document
 
     internal void Raise(DocumentChange change)
     {
-        Changed?.Invoke(this, change);
+        Version++;
+        using (BeginChanges())
+        {
+            (_grouped ??= []).Add(change);
+            Changed?.Invoke(this, change);
+            FollowAttachments(change); // what follows what was moved is moved in the same group
+        }
+    }
+
+    private void FollowAttachments(DocumentChange change)
+    {
         if (_attachments.Count == 0)
         {
             return;
@@ -161,6 +220,8 @@ public sealed class Document
             }
         }
     }
+
+    private readonly HashSet<BlockReference> _placing = new(ReferenceEqualityComparer.Instance);
 
     private void Place(Attachment attachment)
     {

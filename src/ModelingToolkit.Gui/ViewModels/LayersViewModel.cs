@@ -60,14 +60,14 @@ public sealed partial class LayersViewModel : ObservableObject
     {
         if (_document is not null)
         {
-            _document.Changed -= OnDocumentChanged;
+            _document.ChangesCommitted -= OnChangesCommitted;
         }
         _root = root;
         Document? document = root?.Document;
         _document = document;
         if (document is not null)
         {
-            document.Changed += OnDocumentChanged;
+            document.ChangesCommitted += OnChangesCommitted;
         }
         OnPropertyChanged(nameof(IsEmpty));
         Rebuild();
@@ -147,15 +147,16 @@ public sealed partial class LayersViewModel : ObservableObject
     }
 
     // What the outline by layer shows changes with the layers, the entities on them, and their names.
-    private void OnDocumentChanged(object? sender, DocumentChange change)
+    // Built again once for the changes made together that concern it.
+    private void OnChangesCommitted(object? sender, IReadOnlyList<DocumentChange> changes)
     {
-        bool relevant = change switch
+        bool relevant = changes.Any(change => change switch
         {
             LayersChanged or EntityAdded or EntityRemoved or EntityReplaced => true,
             PropertyChanged { Target: Layer } => true,
             PropertyChanged { Property: nameof(Entity.Layer) or nameof(Entity.Name) or nameof(Entity.IsHidden) } => true,
             _ => false,
-        };
+        });
         if (!relevant)
         {
             return;

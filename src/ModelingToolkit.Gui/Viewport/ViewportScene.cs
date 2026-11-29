@@ -56,6 +56,10 @@ internal sealed class ViewportScene
     private readonly List<string> _warnings = [];
 
     private List<ViewportInstance> _instances = [];
+    // Made when first needed from the instances, and made again after they change: the instances placed through each
+    // reference, and the index of the instance of each path.
+    private Dictionary<BlockReference, List<int>>? _instancesUnder;
+    private Dictionary<IReadOnlyList<Entity>, int>? _instanceOfPath;
     private List<BrepEntity> _reachedShapes = [];
     private IReadOnlyDictionary<BlockReference, Transform> _pose = new Dictionary<BlockReference, Transform>();
 
@@ -66,6 +70,7 @@ internal sealed class ViewportScene
     private readonly List<int> _shownTextures = [];
     private readonly List<int> _shownMaterials = [];
     private List<int> _shownInstances = [];
+    private Dictionary<int, int>? _sceneInstanceOf; // of each instance of the viewer, made when first needed
 
     private ViewportScene(Block root)
     {
@@ -130,7 +135,7 @@ internal sealed class ViewportScene
             }
         }
 
-        scene._instances = scene.Build();
+        scene.SetInstances(scene.Build());
         return scene;
     }
 
@@ -211,10 +216,10 @@ internal sealed class ViewportScene
         if (_viewer is { } viewer)
         {
             ShowNewResources(viewer);
-            _shownInstances = Synchronize(viewer, next);
+            SetShown(Synchronize(viewer, next));
         }
 
-        _instances = next;
+        SetInstances(next);
         ReleaseUnusedMeshes();
     }
 
@@ -260,6 +265,127 @@ internal sealed class ViewportScene
     }
 
     /// <summary>
+    /// Places block references otherwise than by their transformation, as <see cref="SetPose"/>, at once: only the
+    /// instances placed through the references whose placement changed are placed again, in the viewer that shows the
+    /// scene too, without walking the model. Whether any instance moved.
+    /// </summary>
+    public bool ShowPose(IReadOnlyDictionary<BlockReference, Transform> pose)
+    {
+        ArgumentNullException.ThrowIfNull(pose);
+        var moved = new HashSet<BlockReference>(ReferenceEqualityComparer.Instance);
+        foreach ((BlockReference reference, Transform transform) in pose)
+        {
+            if (!_pose.TryGetValue(reference, out Transform? before) || before != transform)
+            {
+                moved.Add(reference);
+            }
+        }
+        foreach (BlockReference reference in _pose.Keys)
+        {
+            if (!pose.ContainsKey(reference))
+            {
+                moved.Add(reference);
+            }
+        }
+        _pose = pose;
+        if (moved.Count == 0)
+        {
+            return false;
+        }
+
+        _instancesUnder ??= IndexUnder(_instances);
+        var touched = new HashSet<int>();
+        foreach (BlockReference reference in moved)
+        {
+            if (_instancesUnder.TryGetValue(reference, out List<int>? under))
+            {
+                touched.UnionWith(under);
+            }
+        }
+        bool changed = false;
+        foreach (int index in touched)
+        {
+            ViewportInstance instance = _instances[index];
+            Transform placement = PlacementOf(instance.Path);
+            if (placement == instance.Placement)
+            {
+                continue;
+            }
+            instance = instance with { Placement = placement };
+            _instances[index] = instance;
+            changed = true;
+            if (_viewer is { } viewer)
+            {
+                int shown = _shownInstances[index];
+                _shownInstances[index] = shown < 0 ? Show(viewer, instance) : Change(viewer, shown, instance);
+                _sceneInstanceOf = null;
+            }
+        }
+        return changed;
+    }
+
+    // The placement of the entity a path ends with, by the references along it as posed.
+    private Transform PlacementOf(IReadOnlyList<Entity> path)
+    {
+        Transform placement = Transform.Identity;
+        for (int index = 0; index < path.Count - 1; index++)
+        {
+            if (path[index] is BlockReference reference)
+            {
+                placement *= _pose.TryGetValue(reference, out Transform? posed) ? posed : reference.Transform;
+            }
+        }
+        return placement;
+    }
+
+    private static Dictionary<BlockReference, List<int>> IndexUnder(List<ViewportInstance> instances)
+    {
+        var under = new Dictionary<BlockReference, List<int>>(ReferenceEqualityComparer.Instance);
+        for (int index = 0; index < instances.Count; index++)
+        {
+            foreach (Entity entity in instances[index].Path)
+            {
+                if (entity is BlockReference reference)
+                {
+                    if (!under.TryGetValue(reference, out List<int>? list))
+                    {
+                        under[reference] = list = [];
+                    }
+                    list.Add(index);
+                }
+            }
+        }
+        return under;
+    }
+
+    private void SetInstances(List<ViewportInstance> instances)
+    {
+        _instances = instances;
+        _instancesUnder = null;
+        _instanceOfPath = null;
+    }
+
+    private void SetShown(List<int> shown)
+    {
+        _shownInstances = shown;
+        _sceneInstanceOf = null;
+    }
+
+    // The index of the instance of a path; -1 for none.
+    private int InstanceOf(IReadOnlyList<Entity> path)
+    {
+        if (_instanceOfPath is null)
+        {
+            _instanceOfPath = new Dictionary<IReadOnlyList<Entity>, int>(PathComparer.Instance);
+            for (int index = 0; index < _instances.Count; index++)
+            {
+                _instanceOfPath[_instances[index].Path] = index;
+            }
+        }
+        return _instanceOfPath.GetValueOrDefault(path, -1);
+    }
+
+    /// <summary>
     /// The instances that a node of the model tree places, given its path: the entities from the model to the node.
     /// All of them for the empty path, the model; none for a path that is not in the document.
     /// </summary>
@@ -285,8 +411,25 @@ internal sealed class ViewportScene
         instance >= 0 && instance < _instances.Count ? _instances[instance].Path : null;
 
     /// <summary>As <see cref="PathOf"/>, for an instance of the viewer that shows the scene; null for -1.</summary>
-    public IReadOnlyList<Entity>? PathOfShown(int viewerInstance) =>
-        viewerInstance < 0 ? null : PathOf(_shownInstances.IndexOf(viewerInstance));
+    public IReadOnlyList<Entity>? PathOfShown(int viewerInstance)
+    {
+        if (viewerInstance < 0)
+        {
+            return null;
+        }
+        if (_sceneInstanceOf is null)
+        {
+            _sceneInstanceOf = [];
+            for (int index = 0; index < _shownInstances.Count; index++)
+            {
+                if (_shownInstances[index] >= 0)
+                {
+                    _sceneInstanceOf[_shownInstances[index]] = index;
+                }
+            }
+        }
+        return _sceneInstanceOf.TryGetValue(viewerInstance, out int instance) ? PathOf(instance) : null;
+    }
 
     /// <summary>Shows the scene in a viewer, in place of what it showed, and turns the camera to it.</summary>
     /// <param name="images">The image of each texture, null for those that could not be decoded.</param>
@@ -299,7 +442,7 @@ internal sealed class ViewportScene
         _shownMaterials.Clear();
         _shownTextures.AddRange(images.Select(image => image is null ? -1 : viewer.AddTexture(image)));
         ShowNewResources(viewer);
-        _shownInstances = _instances.Select(instance => Show(viewer, instance)).ToList();
+        SetShown(_instances.Select(instance => Show(viewer, instance)).ToList());
         viewer.FitAll();
     }
 
@@ -397,7 +540,7 @@ internal sealed class ViewportScene
         var shown = new List<ViewerElement>();
         foreach (ElementReference element in elements ?? [])
         {
-            int instance = _instances.FindIndex(candidate => PathComparer.Instance.Equals(candidate.Path, element.Path));
+            int instance = InstanceOf(element.Path);
             if (instance < 0 || _shownInstances[instance] < 0 ||
                 _meshShapes[_instances[instance].Mesh] is not { } shape || !Has(shape, element))
             {
@@ -444,11 +587,13 @@ internal sealed class ViewportScene
     public void ShowUnpickableIn(IViewerScene viewer, BlockReference? moving)
     {
         ArgumentNullException.ThrowIfNull(viewer);
-        int[] unpickable = moving is null
+        if (moving is not null)
+        {
+            _instancesUnder ??= IndexUnder(_instances);
+        }
+        int[] unpickable = moving is null || !_instancesUnder!.TryGetValue(moving, out List<int>? under)
             ? []
-            : [.. Enumerable.Range(0, _instances.Count)
-                .Where(i => _shownInstances[i] >= 0 && _instances[i].Path.Contains(moving))
-                .Select(i => _shownInstances[i])];
+            : [.. under.Where(i => _shownInstances[i] >= 0).Select(i => _shownInstances[i])];
         viewer.SetUnpickable(unpickable);
     }
 
