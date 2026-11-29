@@ -1,9 +1,10 @@
 name: Release
 
-# Packages the applications for Windows when a version is tagged, and attaches the package to the GitHub release of
-# the tag, created as a draft if it does not exist yet. The macOS package is built here too, run from the Actions tab
-# with the tag and macOS chosen, rather than on a Mac, so that it holds no paths of the machine it is built on; the
-# vcpkg cache of CI is kept for Windows only, so OpenCASCADE is built from its sources (about half an hour).
+# Packages the applications for Windows and macOS when a version is tagged, and attaches the packages to the GitHub
+# release of the tag, created as a draft if it does not exist yet. The macOS package is built here rather than on a Mac,
+# so that it holds no paths of the machine it is built on; the vcpkg cache of CI is kept for Windows only, so on macOS
+# OpenCASCADE is built from its sources (about half an hour). Run from the Actions tab, it packages a tag again,
+# also for macOS if asked, replacing the packages of its release.
 on:
   push:
     tags: ['v*']
@@ -26,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.macos && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'push' || inputs.macos) && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: 1
