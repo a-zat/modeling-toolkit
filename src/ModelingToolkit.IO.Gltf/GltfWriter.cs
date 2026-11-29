@@ -639,7 +639,7 @@ public sealed class GltfWriter : IDocumentWriter
                 {
                     return null;
                 }
-                tessellation = brep.Kernel.Tessellate(brep.Shape, ShapeTessellation.DeflectionFor(box));
+                tessellation = brep.Kernel.Tessellate(brep.Shape, ShapeTessellation.DeflectionFor(box), ShapeTessellation.AngularDeflection);
             }
             catch (GeometryKernelException exception)
             {

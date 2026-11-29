@@ -21,6 +21,13 @@ public sealed class ShapeTessellation
     public static double DeflectionFor(BoundingBox box) =>
         Math.Max((box.Max - box.Min).Length * RelativeDeflection, MinimumDeflection);
 
+    /// <summary>
+    /// The angular deflection that the 3D view and the formats of meshes tessellate a shape with, in radians: a circle
+    /// has 64 segments or more, so that a small one in a large shape, which the linear deflection leaves coarse, still
+    /// looks round.
+    /// </summary>
+    public const double AngularDeflection = Math.PI / 32;
+
     private readonly int[] _firstTriangles;
     private readonly int[] _edgeIndices;
     private readonly Point3d[] _vertices;

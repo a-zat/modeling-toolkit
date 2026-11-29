@@ -150,7 +150,7 @@ internal sealed class ViewportScene
             {
                 return new(brep, shape, null, $"{NameOf(brep)} cannot be shown: it has no geometry.");
             }
-            return new(brep, shape, brep.Kernel.Tessellate(shape, ShapeTessellation.DeflectionFor(box)), null);
+            return new(brep, shape, brep.Kernel.Tessellate(shape, ShapeTessellation.DeflectionFor(box), ShapeTessellation.AngularDeflection), null);
         }
         catch (Exception exception)
             when (exception is ArgumentException or GeometryKernelException or ObjectDisposedException)

@@ -212,6 +212,11 @@ void mtk::apply_display_mode(MaterialAspects& aspects, mtk_viewer_display_mode m
     }
 }
 
+// The edges are also drawn closer to the camera by this part of their distance: where an edge runs away from the
+// camera, the depth of its quad and of the faces beside it differ by more than the faces are moved back, and the faces
+// would cover pieces of it. Half a millimetre a metre away keeps hidden what is behind a face but very close to it.
+constexpr double edge_lift = 0.0005;
+
 // The edges of meshes, as quads made by edge_quads_of(): each vertex is an end of a segment, its normal the other end
 // and the first coordinate of its texel the side of the segment it goes to. The vertex shader widens the quad on
 // screen, as the outline program does with a geometry shader, without one: Metal has none, and the OpenGL of macOS
@@ -224,10 +229,12 @@ occ::handle<Graphic3d_ShaderProgram> make_edge_program(float width) {
     program->SetNbClipPlanesMax(0);
     program->AttachShader(Graphic3d_ShaderObject::CreateFromSource(
         Graphic3d_TOS_VERTEX, TCollection_AsciiString("const float width = ") + TCollection_AsciiString(width) + ";" +
-                                  R"(
+                                  "const float EDGE_LIFT = " + TCollection_AsciiString(edge_lift) + ";" + R"(
 uniform vec4 occViewport;
 vec4 project(vec4 point) {
-    return occProjectionMatrix * occWorldViewMatrix * occModelWorldMatrix * point;
+    vec4 seen = occWorldViewMatrix * occModelWorldMatrix * point;
+    seen.z += EDGE_LIFT * abs(seen.z);
+    return occProjectionMatrix * seen;
 }
 void main() {
     vec4 here = project(occVertex);
