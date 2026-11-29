@@ -3,6 +3,36 @@
 The changes of each release of the Modeling Toolkit. Versions follow [semantic versioning](https://semver.org); before
 1.0, a minor version may change anything, the native format included, which newer versions keep reading.
 
+## Unreleased
+
+### Editing
+
+- The tab of a block edits the block itself: its edits show at once wherever it is placed, and are undone with the
+  others of the model. Save Block, Discard Changes and the setting that chose between them are removed; what is copied
+  in the model can be pasted in the tab of a block.
+- Move, rotate and scale take all the entities selected, as one step, framed by one box.
+- A mesh moved, turned or simplified stays the same entity: it stays selected, on its layer, and hidden by the options
+  of variants that hid it.
+- The site of a model, its latitude, north, day and hour of the sun, clouds and ground, is saved with the model rather
+  than in the settings; its changes are undone with the edits of the model, those made along a slider as one step.
+
+### Files and command line
+
+- A model with layers can be imported and the model saved afterwards: the layers of the model imported join those of
+  the same name, and its attachments keep working.
+- glTF nodes of the same name keep their own hidden state, layers, animations, variants, anchors and attachments; the
+  file is read once rather than once for each of them.
+- The native format is at version 10, with the site of the model; files of the earlier versions are still read.
+- A copy of a hidden entity is hidden.
+- `mtk edit` without a path says so; `mtk convert`, `edit` and `simplify` report what the format written leaves out.
+
+### Application
+
+- The 3D view follows the changes of a command once, and an animation playing or a component moved by a tool places
+  again only what moves.
+- The settings are written once they stop changing, beside their file and then in its place; a file that cannot be
+  read leaves them as they were.
+
 ## 0.3.0 — 2026-11-23
 
 Components that follow each other, layers, and a walk mode with gravity and places to sit.
