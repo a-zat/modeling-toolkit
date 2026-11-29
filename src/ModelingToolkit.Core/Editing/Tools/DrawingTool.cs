@@ -141,7 +141,7 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
             }
             edges = _meshEdges[mesh] = SharpEdges.Of(mesh.Vertices, mesh.Triangles, mesh.Normals);
         }
-        Transform placement = InferenceEngine.PlacementOf(pick.Path);
+        Transform placement = EntityPaths.Placement(pick.Path);
         double unit = ray.UnitSizeAt(pick.Point);
         double snap = Inference.SnapDistance;
         double reach = 3 * snap * unit; // the edges near the point hit
@@ -371,7 +371,7 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
         {
             return null;
         }
-        Transform placement = InferenceEngine.PlacementOf(element.Path);
+        Transform placement = EntityPaths.Placement(element.Path);
         Vector3d normal = placement.ApplyVector(plane.Normal).Normalized();
         Point3d onPlane = placement.Apply(Point3d.Origin + plane.Normal * plane.Offset);
         EdgeInfo[] edges = [.. Kernel.GetFaceEdges(element.Entity.Shape, element.Index)
@@ -432,7 +432,7 @@ public abstract class DrawingTool(IGeometryKernel kernel) : Tool
         }
         if (pick.Element is { } element && !edited.Contains(element.Entity))
         {
-            Transform shown = InferenceEngine.PlacementOf(element.Path);
+            Transform shown = EntityPaths.Placement(element.Path);
             points.AddRange(VerticesOf(element.Entity).Select(shown.Apply));
         }
         return points;

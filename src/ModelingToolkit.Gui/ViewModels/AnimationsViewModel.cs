@@ -337,7 +337,7 @@ public sealed partial class AnimationsViewModel : ObservableObject
             {
                 continue;
             }
-            Transform holder = part.Chain.Aggregate(Transform.Identity, (all, r) => all * r.Transform);
+            Transform holder = EntityPaths.Placement(part.Chain);
             BoundingBox where = box.Transform(holder * shown);
             double distance = DistanceTo(where, point);
             double size = Math.Max(500, Math.Max(where.Max.X - where.Min.X,
@@ -421,7 +421,7 @@ public sealed partial class AnimationsViewModel : ObservableObject
             {
                 continue;
             }
-            Transform holder = part.Chain.Aggregate(Transform.Identity, (all, reference) => all * Shown(reference));
+            Transform holder = EntityPaths.Placement(part.Chain, Shown);
             Transform at = IsHidden(part.Target) &&
                 item.Animation.PoseAt(item.Animation.Duration).TryGetValue(part.Target, out Transform? open)
                 ? open

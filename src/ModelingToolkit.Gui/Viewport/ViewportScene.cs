@@ -325,18 +325,8 @@ internal sealed class ViewportScene
     }
 
     // The placement of the entity a path ends with, by the references along it as posed.
-    private Transform PlacementOf(IReadOnlyList<Entity> path)
-    {
-        Transform placement = Transform.Identity;
-        for (int index = 0; index < path.Count - 1; index++)
-        {
-            if (path[index] is BlockReference reference)
-            {
-                placement *= _pose.TryGetValue(reference, out Transform? posed) ? posed : reference.Transform;
-            }
-        }
-        return placement;
-    }
+    private Transform PlacementOf(IReadOnlyList<Entity> path) =>
+        EntityPaths.PlacementOfLast(path, reference => _pose.TryGetValue(reference, out Transform? posed) ? posed : reference.Transform);
 
     private static Dictionary<BlockReference, List<int>> IndexUnder(List<ViewportInstance> instances)
     {
@@ -376,7 +366,7 @@ internal sealed class ViewportScene
     {
         if (_instanceOfPath is null)
         {
-            _instanceOfPath = new Dictionary<IReadOnlyList<Entity>, int>(PathComparer.Instance);
+            _instanceOfPath = new Dictionary<IReadOnlyList<Entity>, int>(EntityPaths.Comparer);
             for (int index = 0; index < _instances.Count; index++)
             {
                 _instanceOfPath[_instances[index].Path] = index;
@@ -392,14 +382,14 @@ internal sealed class ViewportScene
     public Range InstancesOf(IReadOnlyList<Entity> path)
     {
         // Those of a node are consecutive, in the order of the tree.
-        int first = _instances.FindIndex(instance => StartsWith(instance.Path, path));
+        int first = _instances.FindIndex(instance => EntityPaths.StartsWith(instance.Path, path));
         if (first < 0)
         {
             return default;
         }
 
         int end = first + 1;
-        while (end < _instances.Count && StartsWith(_instances[end].Path, path))
+        while (end < _instances.Count && EntityPaths.StartsWith(_instances[end].Path, path))
         {
             end++;
         }
@@ -688,7 +678,7 @@ internal sealed class ViewportScene
     // removed. Returns the index in the viewer of each instance of next.
     private List<int> Synchronize(IViewerScene viewer, List<ViewportInstance> next)
     {
-        var previous = new Dictionary<IReadOnlyList<Entity>, int>(PathComparer.Instance);
+        var previous = new Dictionary<IReadOnlyList<Entity>, int>(EntityPaths.Comparer);
         for (int index = 0; index < _instances.Count; index++)
         {
             previous[_instances[index].Path] = index;
@@ -826,22 +816,6 @@ internal sealed class ViewportScene
         }
     }
 
-    private static bool StartsWith(IReadOnlyList<Entity> path, IReadOnlyList<Entity> prefix)
-    {
-        if (prefix.Count > path.Count)
-        {
-            return false;
-        }
-        for (int index = 0; index < prefix.Count; index++)
-        {
-            if (!ReferenceEquals(path[index], prefix[index]))
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
     private static string NameOf(BrepEntity brep) => brep.Name ?? "A shape";
 
     // The materials of the faces of a shape shown by a tessellation, as indices into the materials of the scene, -1
@@ -939,24 +913,5 @@ internal sealed class ViewportScene
         }
 
         return index;
-    }
-
-    /// <summary>Paths are equal when they are made of the same entities.</summary>
-    private sealed class PathComparer : IEqualityComparer<IReadOnlyList<Entity>>
-    {
-        public static PathComparer Instance { get; } = new();
-
-        public bool Equals(IReadOnlyList<Entity>? x, IReadOnlyList<Entity>? y) =>
-            ReferenceEquals(x, y) || (x is not null && y is not null && x.Count == y.Count && StartsWith(x, y));
-
-        public int GetHashCode(IReadOnlyList<Entity> path)
-        {
-            var hash = new HashCode();
-            foreach (Entity entity in path)
-            {
-                hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entity));
-            }
-            return hash.ToHashCode();
-        }
     }
 }

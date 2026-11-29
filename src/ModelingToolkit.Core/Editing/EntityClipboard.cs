@@ -28,8 +28,7 @@ public sealed class EntityClipboard
             throw new ArgumentException("There is nothing to copy: a path is empty, or there is none.", nameof(paths));
         }
         _entities = [.. paths.Select(path => (TransformCommands.Duplicate(path[^1], Transform.Identity),
-            path.Take(path.Count - 1).OfType<BlockReference>()
-                .Aggregate(Transform.Identity, (placement, reference) => placement * reference.Transform)))];
+            EntityPaths.PlacementOfLast(path)))];
         _document = document;
     }
 

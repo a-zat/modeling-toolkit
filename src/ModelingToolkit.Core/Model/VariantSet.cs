@@ -34,15 +34,7 @@ public sealed record VariantOption(string Name, IReadOnlyDictionary<Material, Ma
     public bool Hides(IReadOnlyList<Entity> path, int start)
     {
         ArgumentNullException.ThrowIfNull(path);
-        foreach (IReadOnlyList<Entity> part in Hidden)
-        {
-            if (part.Count > 0 && part.Count <= path.Count - start &&
-                Enumerable.Range(0, part.Count).All(k => ReferenceEquals(part[k], path[start + k])))
-            {
-                return true;
-            }
-        }
-        return false;
+        return Hidden.Any(part => part.Count > 0 && EntityPaths.StartsWith(path, part, start));
     }
 
     /// <summary>An option that replaces nothing, which shows the block as it is.</summary>

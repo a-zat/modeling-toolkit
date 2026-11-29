@@ -121,27 +121,7 @@ public sealed class ElementSelection : IDisposable
         }
     }
 
-    // Each entity of the path in the block of the one before it, the first one in the root.
-    private bool IsInDocument(IReadOnlyList<Entity> path)
-    {
-        Block block = _root;
-        for (int i = 0; i < path.Count; i++)
-        {
-            if (!ReferenceEquals(path[i].Owner, block) || block.Document != _document)
-            {
-                return false;
-            }
-            if (i < path.Count - 1)
-            {
-                if (path[i] is not BlockReference reference)
-                {
-                    return false;
-                }
-                block = reference.Block;
-            }
-        }
-        return true;
-    }
+    private bool IsInDocument(IReadOnlyList<Entity> path) => EntityPaths.IsIn(path, _root, _document);
 
     private void OnDocumentChanged(object? sender, DocumentChange change)
     {

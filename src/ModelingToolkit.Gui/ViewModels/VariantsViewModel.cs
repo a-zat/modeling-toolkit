@@ -97,7 +97,7 @@ public sealed partial class VariantsViewModel : ObservableObject
         VariantSet old = _block!.VariantSets[set];
         VariantOption before = old.Options[option];
         IReadOnlyList<IReadOnlyList<Entity>> hidden = shown
-            ? [.. before.Hidden.Where(part => !paths.Any(path => part.Count <= path.Count && part.SequenceEqual(path.Take(part.Count))))]
+            ? [.. before.Hidden.Where(part => !paths.Any(path => EntityPaths.StartsWith(path, part)))]
             : [.. before.Hidden, .. paths.Where(path => !before.Hides(path, 0))];
         if (Change(shown ? "Show in variant" : "Hide in variant", Replaced(set, old with
             {

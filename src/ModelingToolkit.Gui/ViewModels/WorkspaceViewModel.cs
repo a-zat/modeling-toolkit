@@ -478,8 +478,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Animations.Pose.TryGetValue(reference, out Transform? posed) ? posed : reference.Transform;
 
     // From the coordinates of the block of the reference at the end of a path to those of the model, as shown.
-    private Transform PlacementOf(IEnumerable<Entity> path) =>
-        path.OfType<BlockReference>().Aggregate(Transform.Identity, (all, reference) => all * Shown(reference));
+    private Transform PlacementOf(IEnumerable<Entity> path) => EntityPaths.Placement(path, Shown);
 
     // An anchor in the block of the component, at the point clicked, facing the way the camera looks at it, the Z axis
     // up; a point of view at the height of the eyes of a person sitting there.
@@ -747,7 +746,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             {
                 // On the component it is for, where it was clicked.
                 if (input.Path is { } path && path.Count > placing.Target.Count &&
-                    path.Take(placing.Target.Count).SequenceEqual(placing.Target))
+                    EntityPaths.StartsWith(path, placing.Target))
                 {
                     _placingAnchor = null;
                     AddAnchor(new AnchorRequest(placing.Target, input.Point, placing.Kind));
@@ -1540,8 +1539,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         static IEnumerable<Point3d> Corners(BoundingBox box) => Enumerable.Range(0, 8).Select(i => new Point3d(
             (i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z));
 
-        static Transform PlacementOf(IEnumerable<Entity> above) => above.OfType<BlockReference>()
-            .Aggregate(Transform.Identity, (current, reference) => current * reference.Transform);
+        static Transform PlacementOf(IEnumerable<Entity> above) => EntityPaths.Placement(above);
     }
 
 }

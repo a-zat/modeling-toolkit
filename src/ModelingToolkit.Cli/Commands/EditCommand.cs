@@ -114,7 +114,7 @@ internal static class EditCommand
             throw new ArgumentException($"The model itself cannot be {verb}d.");
         }
         Entity entity = path[^1];
-        Transform placement = InferenceEngine.PlacementOf(path.Take(path.Count - 1).ToList());
+        Transform placement = EntityPaths.PlacementOfLast(path);
         switch (verb)
         {
             case "move":

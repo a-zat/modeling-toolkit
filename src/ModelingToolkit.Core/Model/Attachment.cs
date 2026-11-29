@@ -89,7 +89,7 @@ public sealed class Attachment
     public Transform AnchorFrame(Func<BlockReference, Transform> transformOf)
     {
         ArgumentNullException.ThrowIfNull(transformOf);
-        Transform frame = Chain.Aggregate(Transform.Identity, (all, reference) => all * transformOf(reference));
+        Transform frame = EntityPaths.Placement(Chain, transformOf);
         return Rigid(frame * Anchor.Placement);
     }
 
@@ -100,7 +100,7 @@ public sealed class Attachment
     public static Transform OffsetOf(BlockReference follower, IReadOnlyList<BlockReference> chain, AnchorEntity anchor)
     {
         ArgumentNullException.ThrowIfNull(follower);
-        Transform frame = Rigid(chain.Aggregate(Transform.Identity, (all, r) => all * r.Transform) * anchor.Placement);
+        Transform frame = Rigid(EntityPaths.Placement(chain) * anchor.Placement);
         return frame.Inverse() * follower.Transform;
     }
 

@@ -41,22 +41,11 @@ public sealed class ElementReference : IEquatable<ElementReference>
     public int Index { get; }
 
     public bool Equals(ElementReference? other) =>
-        other is not null && Kind == other.Kind && Index == other.Index && Path.Count == other.Path.Count &&
-        Path.Zip(other.Path).All(pair => ReferenceEquals(pair.First, pair.Second));
+        other is not null && Kind == other.Kind && Index == other.Index && EntityPaths.Same(Path, other.Path);
 
     public override bool Equals(object? obj) => Equals(obj as ElementReference);
 
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        foreach (Entity entity in Path)
-        {
-            hash.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(entity));
-        }
-        hash.Add(Kind);
-        hash.Add(Index);
-        return hash.ToHashCode();
-    }
+    public override int GetHashCode() => HashCode.Combine(EntityPaths.Comparer.GetHashCode(Path), Kind, Index);
 
     public override string ToString() => $"{Kind} {Index} of {Entity.Name ?? "a shape"}";
 }

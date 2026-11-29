@@ -519,7 +519,7 @@ public sealed class InferenceEngine
         }
 
         BrepEntity entity = element.Entity;
-        Transform placement = PlacementOf(element.Path);
+        Transform placement = EntityPaths.Placement(element.Path);
         double unit = pick.Ray?.UnitSizeAt(pick.Point) ?? 0;
         switch (element.Kind)
         {
@@ -625,21 +625,6 @@ public sealed class InferenceEngine
             return new Inference(InferenceKind.Ground, hit, ground);
         }
         return Inference.Nothing;
-    }
-
-    /// <summary>The placement in the model of the entity at the end of a path: the references along it, composed.</summary>
-    public static Transform PlacementOf(IReadOnlyList<Entity> path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        Transform placement = Transform.Identity;
-        foreach (Entity entity in path)
-        {
-            if (entity is BlockReference reference)
-            {
-                placement *= reference.Transform;
-            }
-        }
-        return placement;
     }
 
     /// <summary>Where a ray meets a plane, ahead of its origin; null when it does not.</summary>
