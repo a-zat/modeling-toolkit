@@ -15,7 +15,13 @@ internal sealed record Manifest(
     List<BlockEntry> Blocks,
     List<AnimationEntry>? Animations = null,
     List<AttachmentEntry>? Attachments = null,
-    List<LayerEntry>? Layers = null);
+    List<LayerEntry>? Layers = null,
+    SiteEntry? Site = null);
+
+/// <param name="Date">The day of the sun, as yyyy-MM-dd; absent for the day the model is looked at.</param>
+/// <param name="GroundColor">The red, green and blue of the ground, as shown (sRGB), from 0 to 1.</param>
+internal sealed record SiteEntry(
+    double Latitude, double NorthAngle, double TimeOfDay, string? Date, double Cloudiness, float[] GroundColor);
 
 /// <param name="Hidden">True for a hidden layer; absent otherwise.</param>
 internal sealed record LayerEntry(string Name, bool? Hidden = null);

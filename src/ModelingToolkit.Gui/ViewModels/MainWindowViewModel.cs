@@ -496,14 +496,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     private void CloseSettings() => IsSettingsOpen = false;
 
-    [ObservableProperty]
-    public partial bool IsDark { get; set; }
+    public bool IsDark
+    {
+        get => _settings.DarkTheme;
+        set => SetSetting(_settings with { DarkTheme = value });
+    }
 
     // How the 3D view shows the document.
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsShaded), nameof(IsShadedWithEdges), nameof(IsWireframe), nameof(IsRendered))]
-    public partial DisplayMode DisplayMode { get; set; }
+    public DisplayMode DisplayMode
+    {
+        get => _settings.DisplayMode;
+        set => SetSetting(_settings with { DisplayMode = value });
+    }
 
     /// <summary>
     /// Whether the view is rendered, under the sky at <see cref="TimeOfDay"/>: only to look at, the tools taking no input,
@@ -558,9 +563,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>How the 3D view shades the faces, chosen in the settings.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStandardRenderStyle), nameof(IsCadRenderStyle))]
-    public partial RenderStyle RenderStyle { get; set; }
+    public RenderStyle RenderStyle
+    {
+        get => _settings.RenderStyle;
+        set => SetSetting(_settings with { RenderStyle = value });
+    }
 
     // For the radio buttons of the settings: unchecking one, as the other is checked, changes nothing.
 
@@ -585,21 +592,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>Perspective, or orthographic (parallel) projection.</summary>
-    [ObservableProperty]
-    public partial bool IsPerspective { get; set; }
+    public bool IsPerspective
+    {
+        get => _settings.Perspective;
+        set => SetSetting(_settings with { Perspective = value });
+    }
 
     /// <summary>Whether, while walking, a yellow dot marks what can be used: what opens or closes, where to sit.</summary>
-    [ObservableProperty]
-    public partial bool ShowsUsable { get; set; }
+    public bool ShowsUsable
+    {
+        get => _settings.ShowUsable;
+        set => SetSetting(_settings with { ShowUsable = value });
+    }
 
 
     /// <summary>Whether the grid on the ground and the axes through the origin are shown.</summary>
-    [ObservableProperty]
-    public partial bool IsGridVisible { get; set; }
+    public bool IsGridVisible
+    {
+        get => _settings.Grid;
+        set => SetSetting(_settings with { Grid = value });
+    }
 
     /// <summary>Whether the 3D view tints what is under the pointer; what is found there is used either way.</summary>
-    [ObservableProperty]
-    public partial bool HighlightsHover { get; set; }
+    public bool HighlightsHover
+    {
+        get => _settings.HoverHighlight;
+        set => SetSetting(_settings with { HoverHighlight = value });
+    }
 
     /// <summary>Applies the variant of the theme chosen here.</summary>
     public void ApplyAppearance() => _appearance.Apply(IsDark);
@@ -726,17 +745,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// Whether files are opened and saved as glTF directly: Save writes the .glb opened, Save As offers .glb, and the
     /// model space of a glTF file opened is its root node, without the nodes that only wrap it.
     /// </summary>
-    [ObservableProperty]
-    public partial bool UseGlb { get; set; }
+    public bool UseGlb
+    {
+        get => _settings.UseGlb;
+        set => SetSetting(_settings with { UseGlb = value });
+    }
 
     /// <summary>
     /// Whether the 3D view turns with the middle button and pans with Shift and it, as with a mouse, a drag with the
     /// left button selecting in a window; otherwise, as on a trackpad, the left button turns it, a drag with Command
     /// selects in a window.
     /// </summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OrbitKeys), nameof(WindowKeys), nameof(PanKeys))]
-    public partial bool OrbitsWithMiddleButton { get; set; }
+    public bool OrbitsWithMiddleButton
+    {
+        get => _settings.MiddleButtonOrbits;
+        set => SetSetting(_settings with { MiddleButtonOrbits = value });
+    }
 
     /// <summary>The keys of the status bar that turn the view, select in a window and pan, as the navigation is set.</summary>
     public string OrbitKeys => OrbitsWithMiddleButton ? "Middle drag" : "Drag";
@@ -764,51 +788,41 @@ public sealed partial class MainWindowViewModel : ObservableObject
     ];
 
     /// <summary>The kinds of points and directions the pointer snaps to, as the settings have them.</summary>
-    public Core.Editing.Tools.SnapKinds Snaps { get; private set; } = Core.Editing.Tools.SnapKinds.All;
+    public Core.Editing.Tools.SnapKinds Snaps => _settings.Snaps;
 
     private void OnSnapOptionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        Snaps = SnapOptions.Where(option => option.IsOn)
-            .Aggregate(Core.Editing.Tools.SnapKinds.None, (all, option) => all | option.Kind);
-        OnPropertyChanged(nameof(Snaps));
+        if (!_applyingSettings)
+        {
+            SetSetting(_settings with
+            {
+                Snaps = SnapOptions.Where(option => option.IsOn)
+                    .Aggregate(Core.Editing.Tools.SnapKinds.None, (all, option) => all | option.Kind),
+            }, nameof(Snaps));
+        }
     }
 
+    // The settings read, which the properties show: the snaps, that are options of their own, follow them.
     private void ApplySettings(AppSettings settings)
     {
         _applyingSettings = true;
         try
         {
-            _settings = settings;
-            UseGlb = settings.UseGlb;
-            OrbitsWithMiddleButton = settings.MiddleButtonOrbits;
+            AppSettings before = _settings;
+            _settings = settings.Normalized();
             foreach (SnapOptionViewModel option in SnapOptions)
             {
-                option.IsOn = settings.Snaps.HasFlag(option.Kind);
+                option.IsOn = _settings.Snaps.HasFlag(option.Kind);
             }
-            IsDark = settings.DarkTheme;
-            RenderStyle = settings.RenderStyle;
-            DisplayMode = settings.DisplayMode;
-            IsPerspective = settings.Perspective;
-            IsGridVisible = settings.Grid;
-            HighlightsHover = settings.HoverHighlight;
-            TimeOfDay = Math.Clamp(settings.TimeOfDay, 0, 24);
-            Latitude = Math.Clamp(settings.Latitude, -90, 90);
-            NorthAngle = settings.NorthAngle;
-            SunDate = settings.SunDate?.ToDateTime(TimeOnly.MinValue);
-            Cloudiness = Math.Clamp(settings.Cloudiness, 0, 1);
-            GroundColor = Avalonia.Media.Color.TryParse(settings.GroundColor, out Avalonia.Media.Color ground)
-                ? Avalonia.Media.Color.FromRgb(ground.R, ground.G, ground.B) : ViewEnvironment.Lawn;
-            EdgeWidth = Math.Clamp(settings.EdgeWidth, 0.25, 10);
-            OutlineWidth = Math.Clamp(settings.OutlineWidth, 0.25, 10);
-            Collisions = settings.Collisions;
-            Gravity = settings.Gravity;
-            ShowsUsable = settings.ShowUsable;
-            CollisionRadius = Math.Clamp(settings.CollisionRadius, 50, 1000);
-            EyeHeight = Math.Clamp(settings.EyeHeight, 500, 3000);
-            WalkSpeed = Math.Clamp(settings.WalkSpeed, 100, 10000);
-            RunFactor = Math.Clamp(settings.RunFactor, 1, 10);
-            WalkFieldOfView = Math.Clamp(settings.WalkFieldOfView, 10, 120);
-            LookSensitivity = Math.Clamp(settings.LookSensitivity, 0.01, 2);
+            foreach (string property in SettingProperties)
+            {
+                OnPropertyChanged(property);
+            }
+            NotifyDependents(SettingProperties);
+            if (_initialized && before.DarkTheme != _settings.DarkTheme)
+            {
+                ApplyAppearance();
+            }
         }
         finally
         {
@@ -816,109 +830,191 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    // The settings changed in the interface are written at once.
-    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    // The properties that show the settings.
+    private static readonly string[] SettingProperties =
+    [
+        nameof(UseGlb), nameof(OrbitsWithMiddleButton), nameof(Snaps), nameof(IsDark), nameof(DisplayMode),
+        nameof(RenderStyle), nameof(IsPerspective), nameof(ShowsUsable), nameof(IsGridVisible), nameof(HighlightsHover),
+        nameof(Collisions), nameof(Gravity), nameof(EdgeWidth), nameof(OutlineWidth), nameof(CollisionRadius),
+        nameof(EyeHeight), nameof(WalkSpeed), nameof(RunFactor), nameof(WalkFieldOfView), nameof(LookSensitivity),
+    ];
+
+    // A setting changed in the interface: the properties that show it, and those computed from it, follow; the
+    // settings are written, which the store does when the changes stop.
+    private void SetSetting(AppSettings settings, [System.Runtime.CompilerServices.CallerMemberName] string property = "")
     {
-        base.OnPropertyChanged(e);
-        if (_applyingSettings || _settingsStore is null || e.PropertyName is not (nameof(UseGlb)
-                or nameof(OrbitsWithMiddleButton) or nameof(Snaps) or nameof(IsDark)
-                or nameof(RenderStyle) or nameof(DisplayMode) or nameof(IsPerspective) or nameof(IsGridVisible)
-                or nameof(HighlightsHover)
-                or nameof(TimeOfDay) or nameof(Latitude) or nameof(NorthAngle) or nameof(Collisions) or nameof(Gravity) or nameof(ShowsUsable)
-                or nameof(SunDate) or nameof(Cloudiness) or nameof(GroundColor) or nameof(EdgeWidth) or nameof(OutlineWidth)
-                or nameof(CollisionRadius) or nameof(EyeHeight) or nameof(WalkSpeed) or nameof(RunFactor)
-                or nameof(WalkFieldOfView) or nameof(LookSensitivity)))
+        if (settings == _settings)
         {
             return;
         }
-        _settings = _settings with
+        bool dark = _settings.DarkTheme;
+        _settings = settings;
+        OnPropertyChanged(property);
+        NotifyDependents([property]);
+        if (_initialized && dark != _settings.DarkTheme)
         {
-            UseGlb = UseGlb, MiddleButtonOrbits = OrbitsWithMiddleButton,
-            Snaps = Snaps, DarkTheme = IsDark, RenderStyle = RenderStyle, DisplayMode = DisplayMode,
-            Perspective = IsPerspective, Grid = IsGridVisible, HoverHighlight = HighlightsHover, TimeOfDay = TimeOfDay, Latitude = Latitude,
-            NorthAngle = NorthAngle, Collisions = Collisions, Gravity = Gravity, ShowUsable = ShowsUsable, SunDate = SunDate is { } day ? DateOnly.FromDateTime(day) : null,
-            Cloudiness = Cloudiness, GroundColor = $"#{GroundColor.R:X2}{GroundColor.G:X2}{GroundColor.B:X2}",
-            EdgeWidth = EdgeWidth, OutlineWidth = OutlineWidth, CollisionRadius = CollisionRadius,
-            EyeHeight = EyeHeight, WalkSpeed = WalkSpeed, RunFactor = RunFactor, WalkFieldOfView = WalkFieldOfView,
-            LookSensitivity = LookSensitivity,
-        };
-        _settingsStore.Save(_settings);
+            ApplyAppearance();
+        }
+        if (!_applyingSettings)
+        {
+            _settingsStore.Save(_settings);
+        }
     }
 
+    // The properties computed from settings or from the site.
+    private void NotifyDependents(IReadOnlyCollection<string> changed)
+    {
+        foreach (string dependent in changed.SelectMany(property => property switch
+                 {
+                     nameof(DisplayMode) => [nameof(IsShaded), nameof(IsShadedWithEdges), nameof(IsWireframe), nameof(IsRendered)],
+                     nameof(RenderStyle) => [nameof(IsStandardRenderStyle), nameof(IsCadRenderStyle)],
+                     nameof(OrbitsWithMiddleButton) => [nameof(OrbitKeys), nameof(WindowKeys), nameof(PanKeys)],
+                     nameof(Gravity) or nameof(CollisionRadius) or nameof(EyeHeight) or nameof(WalkSpeed) or nameof(RunFactor)
+                         or nameof(WalkFieldOfView) or nameof(LookSensitivity) => [nameof(WalkSettings)],
+                     _ => Array.Empty<string>(),
+                 }).Distinct())
+        {
+            OnPropertyChanged(dependent);
+        }
+    }
+
+    /// <summary>Where the open model is and when it is seen, as the rendered display mode shows it.</summary>
+    private Site Site => Document?.Site ?? Site.Default;
+
+    // A change of the site of the open model, as one step to undo with the changes of it that follow it at once.
+    private void SetSite(Site site)
+    {
+        if (Document is { } document && site != document.Site)
+        {
+            Edit(new SetSiteCommand(document, site));
+        }
+    }
+
+    // The properties that show the site of the model, as it changes or another model opens.
+    private void ShowSite()
+    {
+        foreach (string property in (string[])[nameof(TimeOfDay), nameof(Latitude), nameof(NorthAngle), nameof(SunDate),
+                     nameof(Cloudiness), nameof(GroundColor), nameof(SkyEnvironment), nameof(TimeOfDayText)])
+        {
+            OnPropertyChanged(property);
+        }
+    }
+
+    private static Avalonia.Media.Color ColorOf(Color color) => Avalonia.Media.Color.FromRgb(
+        (byte)Math.Round(Math.Clamp(color.R, 0, 1) * 255), (byte)Math.Round(Math.Clamp(color.G, 0, 1) * 255),
+        (byte)Math.Round(Math.Clamp(color.B, 0, 1) * 255));
+
+    private static Color ColorOf(Avalonia.Media.Color color) => new(color.R / 255f, color.G / 255f, color.B / 255f);
+
     /// <summary>The hour of the day that the rendered display mode shows, from 0 to 24.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment), nameof(TimeOfDayText))]
-    public partial double TimeOfDay { get; set; }
+    public double TimeOfDay
+    {
+        get => Site.TimeOfDay;
+        set => SetSite(Site with { TimeOfDay = value });
+    }
 
     /// <summary>Where the model is, in degrees north, for the course of the sun.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment))]
-    public partial double Latitude { get; set; }
+    public double Latitude
+    {
+        get => Site.Latitude;
+        set => SetSite(Site with { Latitude = value });
+    }
 
     /// <summary>The direction of north from the Y axis of the model, in degrees counterclockwise.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment))]
-    public partial double NorthAngle { get; set; }
+    public double NorthAngle
+    {
+        get => Site.NorthAngle;
+        set => SetSite(Site with { NorthAngle = value });
+    }
 
     /// <summary>Whether walking stops at walls and other parts of the model, sliding along them.</summary>
-    [ObservableProperty]
-    public partial bool Collisions { get; set; }
+    public bool Collisions
+    {
+        get => _settings.Collisions;
+        set => SetSetting(_settings with { Collisions = value });
+    }
 
     /// <summary>Whether walking follows the ground: it falls off an edge and rises over a low step.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial bool Gravity { get; set; }
+    public bool Gravity
+    {
+        get => _settings.Gravity;
+        set => SetSetting(_settings with { Gravity = value });
+    }
 
     /// <summary>The day of the sun in the rendered display mode; null for today.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment))]
-    public partial DateTime? SunDate { get; set; }
+    public DateTime? SunDate
+    {
+        get => Site.Date?.ToDateTime(TimeOnly.MinValue);
+        set => SetSite(Site with { Date = value is { } day ? DateOnly.FromDateTime(day) : null });
+    }
 
     /// <summary>The cover of clouds in the rendered display mode, from 0, a clear sky, to 1.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment))]
-    public partial double Cloudiness { get; set; }
+    public double Cloudiness
+    {
+        get => Site.Cloudiness;
+        set => SetSite(Site with { Cloudiness = value });
+    }
 
     /// <summary>The colour of the ground in the rendered display mode.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SkyEnvironment))]
-    public partial Avalonia.Media.Color GroundColor { get; set; }
+    public Avalonia.Media.Color GroundColor
+    {
+        get => ColorOf(Site.GroundColor);
+        set => SetSite(Site with { GroundColor = ColorOf(value) });
+    }
 
     [RelayCommand]
     private void SetSunDateToday() => SunDate = null;
 
     /// <summary>The widths, in points, of the edges over the faces and of the outlines of the CAD render style.</summary>
-    [ObservableProperty]
-    public partial double EdgeWidth { get; set; }
+    public double EdgeWidth
+    {
+        get => _settings.EdgeWidth;
+        set => SetSetting(_settings with { EdgeWidth = value });
+    }
 
-    [ObservableProperty]
-    public partial double OutlineWidth { get; set; }
+    public double OutlineWidth
+    {
+        get => _settings.OutlineWidth;
+        set => SetSetting(_settings with { OutlineWidth = value });
+    }
 
     // How a person walks, in millimetres and seconds; the look sensitivity in degrees per point.
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double CollisionRadius { get; set; }
+    public double CollisionRadius
+    {
+        get => _settings.CollisionRadius;
+        set => SetSetting(_settings with { CollisionRadius = value });
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double EyeHeight { get; set; }
+    public double EyeHeight
+    {
+        get => _settings.EyeHeight;
+        set => SetSetting(_settings with { EyeHeight = value });
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double WalkSpeed { get; set; }
+    public double WalkSpeed
+    {
+        get => _settings.WalkSpeed;
+        set => SetSetting(_settings with { WalkSpeed = value });
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double RunFactor { get; set; }
+    public double RunFactor
+    {
+        get => _settings.RunFactor;
+        set => SetSetting(_settings with { RunFactor = value });
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double WalkFieldOfView { get; set; }
+    public double WalkFieldOfView
+    {
+        get => _settings.WalkFieldOfView;
+        set => SetSetting(_settings with { WalkFieldOfView = value });
+    }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WalkSettings))]
-    public partial double LookSensitivity { get; set; }
+    public double LookSensitivity
+    {
+        get => _settings.LookSensitivity;
+        set => SetSetting(_settings with { LookSensitivity = value });
+    }
 
     /// <summary>How the 3D view lets a person walk.</summary>
     public WalkSettings WalkSettings => new(
@@ -926,14 +1022,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Gravity);
 
     // The initial value is applied by the application, once Avalonia is ready.
-    partial void OnIsDarkChanged(bool value)
-    {
-        if (_initialized)
-        {
-            ApplyAppearance();
-        }
-    }
-
     /// <summary>
     /// Starts an empty model, to draw in, saved under a name chosen when it is first saved; the changes of the one open
     /// are saved first, or dropped, as asked.
@@ -1122,6 +1210,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             newValue.ChangesCommitted += OnChangesCommitted;
         }
+        ShowSite();
     }
 
     // Once the changes made together are done: the animations first, then the workspaces, which look at them.
@@ -1131,6 +1220,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (Document is { } document)
         {
             ShowSummary(DocumentStatistics.Of(document));
+        }
+        if (changes.Any(change => change is SiteChanged))
+        {
+            ShowSite();
         }
         foreach (WorkspaceViewModel workspace in Workspaces.ToArray())
         {

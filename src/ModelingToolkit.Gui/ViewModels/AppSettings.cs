@@ -33,24 +33,6 @@ public sealed record AppSettings
     /// <summary>Whether the 3D view tints what is under the pointer.</summary>
     public bool HoverHighlight { get; init; }
 
-    /// <summary>The hour of the day the rendered display mode shows, from 0 to 24.</summary>
-    public double TimeOfDay { get; init; } = 12;
-
-    /// <summary>Where the model is, in degrees north, for the course of the sun.</summary>
-    public double Latitude { get; init; } = 45.5;
-
-    /// <summary>The direction of north from the Y axis of the model, in degrees counterclockwise.</summary>
-    public double NorthAngle { get; init; }
-
-    /// <summary>The day of the sun in the rendered display mode; null for today.</summary>
-    public DateOnly? SunDate { get; init; }
-
-    /// <summary>The cover of clouds in the rendered display mode, from 0, a clear sky, to 1.</summary>
-    public double Cloudiness { get; init; } = 0.35;
-
-    /// <summary>The colour of the ground in the rendered display mode, as "#RRGGBB".</summary>
-    public string GroundColor { get; init; } = "#5C6B4D";
-
     /// <summary>The width, in points, of the edges drawn over the faces.</summary>
     public double EdgeWidth { get; init; } = 1.0;
 
@@ -83,6 +65,19 @@ public sealed record AppSettings
 
     /// <summary>The turn of a drag when walking, in degrees per point of the screen.</summary>
     public double LookSensitivity { get; init; } = 0.23;
+
+    /// <summary>The settings with each value within the range the interface offers, as read from a file edited by hand.</summary>
+    public AppSettings Normalized() => this with
+    {
+        EdgeWidth = Math.Clamp(EdgeWidth, 0.25, 10),
+        OutlineWidth = Math.Clamp(OutlineWidth, 0.25, 10),
+        CollisionRadius = Math.Clamp(CollisionRadius, 50, 1000),
+        EyeHeight = Math.Clamp(EyeHeight, 500, 3000),
+        WalkSpeed = Math.Clamp(WalkSpeed, 100, 10000),
+        RunFactor = Math.Clamp(RunFactor, 1, 10),
+        WalkFieldOfView = Math.Clamp(WalkFieldOfView, 10, 120),
+        LookSensitivity = Math.Clamp(LookSensitivity, 0.01, 2),
+    };
 }
 
 /// <summary>Where the settings are kept.</summary>

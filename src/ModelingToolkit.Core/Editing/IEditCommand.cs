@@ -14,3 +14,15 @@ public interface IEditCommand
 
     void Revert();
 }
+
+/// <summary>
+/// A command that the next one can join, as the changes of a value dragged along a slider, which then undo as one step.
+/// </summary>
+public interface IMergingCommand : IEditCommand
+{
+    /// <summary>
+    /// Takes the change of a command applied right after this one, so that reverting this one reverts both; whether it
+    /// could. The command given is then forgotten.
+    /// </summary>
+    bool Absorb(IEditCommand following);
+}

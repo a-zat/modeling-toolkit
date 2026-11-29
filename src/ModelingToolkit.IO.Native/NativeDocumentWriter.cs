@@ -77,6 +77,11 @@ public sealed class NativeDocumentWriter : IDocumentWriter
         private int _meshCount;
         private int _shapeCount;
 
+        private static SiteEntry ToEntry(Site site) => new(
+            site.Latitude, site.NorthAngle, site.TimeOfDay,
+            site.Date?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), site.Cloudiness,
+            [site.GroundColor.R, site.GroundColor.G, site.GroundColor.B]);
+
         public void Write()
         {
             var manifest = new Manifest(
@@ -92,7 +97,8 @@ public sealed class NativeDocumentWriter : IDocumentWriter
                 AttachmentEntries(),
                 document.Layers.Count == 0
                     ? null
-                    : [.. document.Layers.Select(layer => new LayerEntry(layer.Name, layer.IsHidden ? true : null))]);
+                    : [.. document.Layers.Select(layer => new LayerEntry(layer.Name, layer.IsHidden ? true : null))],
+                ToEntry(document.Site));
 
             using Stream stream = archive.CreateEntry(NativeFormat.ManifestEntry, CompressionLevel.Optimal).Open();
             JsonSerializer.Serialize(stream, manifest, ManifestContext.Default.Manifest);

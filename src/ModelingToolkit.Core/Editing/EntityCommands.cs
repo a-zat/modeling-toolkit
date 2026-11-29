@@ -368,6 +368,33 @@ public sealed class ReplaceShapeCommand : IEditCommand
     public void Revert() => _entity.Replace(_before, _beforeMaterials);
 }
 
+/// <summary>
+/// Changes the site of a document; the changes that follow it join it, as those of a value dragged along a slider, so
+/// that they undo as one step.
+/// </summary>
+public sealed class SetSiteCommand(Document document, Site site) : IMergingCommand
+{
+    private readonly Document _document = document ?? throw new ArgumentNullException(nameof(document));
+    private readonly Site _before = document.Site;
+    private Site _after = site ?? throw new ArgumentNullException(nameof(site));
+
+    public string Name => "Change site";
+
+    public void Apply() => _document.Site = _after;
+
+    public void Revert() => _document.Site = _before;
+
+    public bool Absorb(IEditCommand following)
+    {
+        if (following is not SetSiteCommand { } change || !ReferenceEquals(change._document, _document))
+        {
+            return false;
+        }
+        _after = change._after;
+        return true;
+    }
+}
+
 /// <summary>Gives a mesh other geometry, as a move or a simplification does; undoing gives it back its own.</summary>
 public sealed class ReplaceMeshCommand(string name, MeshEntity mesh, MeshGeometry geometry) : IEditCommand
 {

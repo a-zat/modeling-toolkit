@@ -659,31 +659,51 @@ public sealed class MainWindowViewModelTests
     [Fact]
     public void TheSettingsAreReadAtStartAndWrittenWhenChanged()
     {
-        var store = new MemorySettingsStore(new AppSettings { DarkTheme = true, UseGlb = false, TimeOfDay = 18 });
+        var store = new MemorySettingsStore(new AppSettings { DarkTheme = true, UseGlb = false, EyeHeight = 100_000 });
         var viewModel = new MainWindowViewModel(
             new DocumentFormats([], []), new RecordingAppearance(), settings: store);
         Assert.True(viewModel.IsDark);
         Assert.False(viewModel.UseGlb);
-        Assert.Equal(18, viewModel.TimeOfDay);
+        Assert.Equal(3000, viewModel.EyeHeight); // within the range the settings offer
 
         viewModel.IsGridVisible = false;
         viewModel.UseGlb = true;
-        viewModel.Latitude = 41.9;
         viewModel.Collisions = false;
-        viewModel.SunDate = new DateTime(2026, 12, 21);
-        viewModel.Cloudiness = 0.8;
         viewModel.EdgeWidth = 2;
         viewModel.EyeHeight = 1750;
         viewModel.LookSensitivity = 0.5;
+        viewModel.SnapOptions.Single(option => option.Kind == Core.Editing.Tools.SnapKinds.Guides).IsOn = false;
 
         Assert.Equal(new AppSettings
         {
-            DarkTheme = true, UseGlb = true, TimeOfDay = 18, Grid = false, Latitude = 41.9, Collisions = false,
-            SunDate = new DateOnly(2026, 12, 21), Cloudiness = 0.8, EdgeWidth = 2, EyeHeight = 1750, LookSensitivity = 0.5,
+            DarkTheme = true, UseGlb = true, Grid = false, Collisions = false, EdgeWidth = 2, EyeHeight = 1750,
+            LookSensitivity = 0.5, Snaps = Core.Editing.Tools.SnapKinds.All & ~Core.Editing.Tools.SnapKinds.Guides,
         }, store.Load());
         // What the view walks with follows, the look sensitivity in radians.
         Assert.Equal(1750, viewModel.WalkSettings.EyeHeight);
         Assert.Equal(0.5 * Math.PI / 180, viewModel.WalkSettings.LookSensitivity, 1e-12);
+    }
+
+    [Fact]
+    public async Task TheSiteIsThatOfTheModelChangedAsOneStepToUndoWhileItIsDragged()
+    {
+        MainWindowViewModel viewModel = Create();
+        await viewModel.NewCommand.ExecuteAsync(null);
+        Assert.Equal(12, viewModel.TimeOfDay);
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        viewModel.TimeOfDay = 15;
+        viewModel.TimeOfDay = 18;
+        viewModel.Latitude = 41.9;
+        viewModel.SunDate = new DateTime(2026, 12, 21);
+
+        Assert.Equal(new Site { TimeOfDay = 18, Latitude = 41.9, Date = new DateOnly(2026, 12, 21) }, viewModel.Document!.Site);
+        Assert.Contains(nameof(MainWindowViewModel.SkyEnvironment), changed);
+        Assert.True(viewModel.IsModified);
+        viewModel.UndoCommand.Execute(null);
+        Assert.Equal(Site.Default, viewModel.Document.Site);
+        Assert.Equal(12, viewModel.TimeOfDay);
     }
 
     [Fact]

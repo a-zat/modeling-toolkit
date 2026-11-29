@@ -38,14 +38,14 @@ public sealed class RichDocumentTests : IDisposable
         var session = new EditSession(document);
         var import = new ImportCommand(document, document.Root, Rich(), "Dining");
         session.Execute(import);
-        AssertRich(document, import.Reference.Block, exact: true);
+        AssertRich(document, import.Reference.Block, exact: true, ownSite: false);
 
         string path = Path.Combine(_folder, "imported.mtk");
         new NativeDocumentWriter().Write(document, path);
         Document read = new NativeDocumentReader(_kernel).Read(path, []);
 
         Assert.Equal(["Walls", "Furniture", "Lights"], read.Layers.Select(layer => layer.Name));
-        AssertRich(read, ((BlockReference)read.Root.Entities[0]).Block, exact: true);
+        AssertRich(read, ((BlockReference)read.Root.Entities[0]).Block, exact: true, ownSite: false);
     }
 
     [Fact]
@@ -76,7 +76,11 @@ public sealed class RichDocumentTests : IDisposable
     // part and a guide.
     private Document Rich()
     {
-        var document = new Document { Root = { Name = "Dining" } };
+        var document = new Document
+        {
+            Root = { Name = "Dining" },
+            Site = new Site { Latitude = 41.9, NorthAngle = 30, TimeOfDay = 9.5, Date = new DateOnly(2026, 6, 21) },
+        };
         var oak = new Material("Oak") { BaseColor = new Color(0.6f, 0.4f, 0.2f) };
         var steel = new Material("Steel") { Metallic = 1, Roughness = 0.3f };
         document.Materials.AddRange([oak, steel]);
@@ -139,11 +143,15 @@ public sealed class RichDocumentTests : IDisposable
 
     // The content of the rich document, at the top of a block of a document; exact for the formats of the toolkit,
     // otherwise only what every format keeps: names, visibility, layers, anchors, attachments, variants and animations.
-    private static void AssertRich(Document document, Block top, bool exact)
+    // The site is that of the document: an import leaves the one of the model it goes into.
+    private static void AssertRich(Document document, Block top, bool exact, bool ownSite = true)
     {
         Entity Named(Block block, string name) =>
             Assert.Single(block.Entities, entity => entity.Name == name);
 
+        Assert.Equal(ownSite
+            ? new Site { Latitude = 41.9, NorthAngle = 30, TimeOfDay = 9.5, Date = new DateOnly(2026, 6, 21) }
+            : Site.Default, document.Site);
         Layer furniture = Assert.Single(document.Layers, layer => layer.Name == "Furniture");
         Layer lights = Assert.Single(document.Layers, layer => layer.Name == "Lights");
         Assert.False(furniture.IsHidden);

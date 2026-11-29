@@ -116,6 +116,10 @@ public sealed class GltfReader(IGltfSceneReader scenes) : IDocumentReader
                 {
                     document.Root.Name = text;
                 }
+                if (GltfFile.Extra(scene, "site") is { ValueKind: JsonValueKind.Object } site)
+                {
+                    document.Site = SiteOf(site);
+                }
                 if (scene.ValueKind == JsonValueKind.Object && scene.TryGetProperty("extras", out JsonElement extras) &&
                     extras.ValueKind == JsonValueKind.Object && extras.TryGetProperty("layers", out JsonElement layers) &&
                     layers.ValueKind == JsonValueKind.Array)
@@ -136,6 +140,34 @@ public sealed class GltfReader(IGltfSceneReader scenes) : IDocumentReader
                                               or InvalidOperationException)
         {
         }
+    }
+
+    // The site the toolkit writes in the extras of the scene; what it lacks, or cannot be read, takes the default.
+    private static Site SiteOf(JsonElement entry)
+    {
+        double Number(string name, double fallback) =>
+            entry.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.Number
+                ? value.GetDouble()
+                : fallback;
+        Site site = Site.Default;
+        float[] ground = entry.TryGetProperty("groundColor", out JsonElement color) && color.ValueKind == JsonValueKind.Array &&
+            color.GetArrayLength() == 3 && color.EnumerateArray().All(c => c.ValueKind == JsonValueKind.Number)
+            ? [.. color.EnumerateArray().Select(c => (float)c.GetDouble())]
+            : [site.GroundColor.R, site.GroundColor.G, site.GroundColor.B];
+        DateOnly? date = entry.TryGetProperty("date", out JsonElement day) && day.ValueKind == JsonValueKind.String &&
+            DateOnly.TryParseExact(day.GetString(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out DateOnly parsed)
+            ? parsed
+            : null;
+        return new Site
+        {
+            Latitude = Number("latitude", site.Latitude),
+            NorthAngle = Number("northAngle", site.NorthAngle),
+            TimeOfDay = Number("timeOfDay", site.TimeOfDay),
+            Cloudiness = Number("cloudiness", site.Cloudiness),
+            Date = date,
+            GroundColor = new Color(ground[0], ground[1], ground[2]),
+        }.Normalized();
     }
 
     // The geometry is read already: animations that cannot be read leave it as it is.

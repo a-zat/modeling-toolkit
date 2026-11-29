@@ -127,7 +127,7 @@ public sealed class NativeFormatTests : IDisposable
         using Stream stream = archive.GetEntry("manifest.json")!.Open();
         using JsonDocument manifest = JsonDocument.Parse(stream);
         Assert.Equal("modeling-toolkit", manifest.RootElement.GetProperty("format").GetString());
-        Assert.Equal(9, manifest.RootElement.GetProperty("version").GetInt32());
+        Assert.Equal(10, manifest.RootElement.GetProperty("version").GetInt32());
         Assert.Equal("mm", manifest.RootElement.GetProperty("units").GetString());
     }
 
@@ -309,6 +309,25 @@ public sealed class NativeFormatTests : IDisposable
     }
 
     [Fact]
+    public void The_site_survives_a_round_trip_and_files_without_one_take_the_default()
+    {
+        var document = new Document
+        {
+            Site = new Site
+            {
+                Latitude = 41.9, NorthAngle = 15, TimeOfDay = 18.5, Date = new DateOnly(2026, 12, 21), Cloudiness = 0.8,
+                GroundColor = new Color(0.5f, 0.25f, 0.125f),
+            },
+        };
+        string path = PathOf("site.mtk");
+
+        _writer.Write(document, path);
+
+        Assert.Equal(document.Site, _reader.Read(path, []).Site);
+        Assert.Equal(Site.Default, _reader.Read(Archive("old.mtk", Manifest("""{"version": 9}""")), []).Site);
+    }
+
+    [Fact]
     public void Layers_survive_a_round_trip_with_the_entities_on_them()
     {
         var document = new Document();
@@ -453,7 +472,7 @@ public sealed class NativeFormatTests : IDisposable
     }
 
     [Theory]
-    [InlineData(10)] // newer than this reader
+    [InlineData(11)] // newer than this reader
     [InlineData(0)]
     [InlineData(-1)]
     public void Versions_that_this_reader_does_not_know_are_rejected(int version)

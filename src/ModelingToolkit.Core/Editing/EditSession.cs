@@ -47,11 +47,19 @@ public sealed class EditSession
     /// Applies a command. It becomes the step to undo, and what could be redone is forgotten.
     /// </summary>
     /// <exception cref="EditRefusedException">The command refused its change; nothing was changed.</exception>
+    /// <remarks>
+    /// A command that follows one that can take it (<see cref="IMergingCommand"/>) joins it as one step, unless that one
+    /// is the step saved, which must stay as it is to know whether the document changed.
+    /// </remarks>
     public void Execute(IEditCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         Run(command.Apply);
-        _undo.Push(command);
+        if (!(_undo.TryPeek(out IEditCommand? top) && !ReferenceEquals(top, _saved) && top is IMergingCommand merging &&
+              merging.Absorb(command)))
+        {
+            _undo.Push(command);
+        }
         _redo.Clear();
         Revision++;
         Changed?.Invoke(this, EventArgs.Empty);

@@ -78,6 +78,24 @@ public sealed class GltfWriter : IDocumentWriter
 
     private static double[] ScaleToGltf(double[] s) => [s[0], s[2], s[1]];
 
+    // The site of the model, in the extras of its scene, as the native format has it.
+    private static JsonObject SiteOf(Site site)
+    {
+        var entry = new JsonObject
+        {
+            ["latitude"] = site.Latitude,
+            ["northAngle"] = site.NorthAngle,
+            ["timeOfDay"] = site.TimeOfDay,
+            ["cloudiness"] = site.Cloudiness,
+            ["groundColor"] = new JsonArray(site.GroundColor.R, site.GroundColor.G, site.GroundColor.B),
+        };
+        if (site.Date is { } date)
+        {
+            entry["date"] = date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return entry;
+    }
+
     private sealed class Builder(Document document, CancellationToken cancellationToken) : IDisposable
     {
         private readonly MemoryStream _binary = new();
@@ -167,6 +185,14 @@ public sealed class GltfWriter : IDocumentWriter
                     scene["extras"] = sceneExtras = [];
                 }
                 sceneExtras["variantSets"] = VariantSets(document.Root, rootNodes);
+            }
+            if (document.Site != Site.Default)
+            {
+                if (scene["extras"] is not JsonObject siteExtras)
+                {
+                    scene["extras"] = siteExtras = [];
+                }
+                siteExtras["site"] = SiteOf(document.Site);
             }
             JsonObject? variants = MaterialVariants();
             var json = new JsonObject

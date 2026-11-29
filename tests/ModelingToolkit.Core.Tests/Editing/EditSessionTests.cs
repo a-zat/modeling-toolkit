@@ -146,6 +146,26 @@ public sealed class EditSessionTests
         Assert.True(session.IsLastDone(first));
     }
 
+    [Fact]
+    public void Changes_of_the_site_one_after_the_other_undo_as_one_step_but_not_across_a_save()
+    {
+        var document = new Document();
+        var session = new EditSession(document);
+
+        session.Execute(new SetSiteCommand(document, document.Site with { TimeOfDay = 13 }));
+        session.Execute(new SetSiteCommand(document, document.Site with { TimeOfDay = 14 }));
+        session.MarkSaved();
+        session.Execute(new SetSiteCommand(document, document.Site with { TimeOfDay = 15 }));
+        session.Execute(new SetSiteCommand(document, document.Site with { TimeOfDay = 16 }));
+
+        session.Undo();
+        Assert.Equal(14, document.Site.TimeOfDay);
+        Assert.False(session.IsModified);
+        session.Undo();
+        Assert.Equal(12, document.Site.TimeOfDay);
+        Assert.False(session.CanUndo);
+    }
+
     private sealed class RefusingCommand : IEditCommand
     {
         public string Name => "Refuse";

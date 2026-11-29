@@ -98,6 +98,22 @@ public sealed class Document
 
     private readonly List<Attachment> _attachments = [];
 
+    /// <summary>Where the model is and when it is seen, for a rendering; set, it raises <see cref="SiteChanged"/>.</summary>
+    public Site Site
+    {
+        get;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            if (field != value)
+            {
+                Site old = field;
+                field = value;
+                Raise(new SiteChanged(old, value));
+            }
+        }
+    } = Site.Default;
+
     /// <summary>The layers of the model, in the order they are listed; see <see cref="Entity.Layer"/>.</summary>
     public IReadOnlyList<Layer> Layers => _layers;
 

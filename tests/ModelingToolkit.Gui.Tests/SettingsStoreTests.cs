@@ -36,4 +36,25 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.True(store.Load().DarkTheme);
     }
+
+    [Fact]
+    public void Settings_changed_one_after_the_other_are_written_once_they_stop_changing()
+    {
+        string path = Path.Combine(_folder, "settings.json");
+        using var store = new JsonSettingsStore(path);
+        store.Load(); // writes the defaults, there to be edited
+        DateTime written = File.GetLastWriteTimeUtc(path);
+        string before = File.ReadAllText(path);
+
+        for (int width = 1; width <= 5; width++)
+        {
+            store.Save(new AppSettings { EdgeWidth = width });
+        }
+
+        Assert.Equal(before, File.ReadAllText(path)); // not yet
+        Assert.Equal(5, store.Load().EdgeWidth); // the settings kept, newer than the file
+        store.Flush();
+        Assert.Contains("\"edgeWidth\": 5", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.True(File.GetLastWriteTimeUtc(path) >= written);
+    }
 }

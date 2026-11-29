@@ -271,6 +271,8 @@
           <Border DockPanel.Dock="Top" Classes="pageTitle"><TextBlock Text="Rendered view" /></Border>
           <ScrollViewer>
             <StackPanel Classes="page">
+              <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"
+                         Text="The site and the sky belong to the model open: they are saved with it, and their changes are undone with its edits." />
               <StackPanel Classes="group">
                 <TextBlock Classes="label" Text="SITE" />
                 <Border Classes="rows"><StackPanel>

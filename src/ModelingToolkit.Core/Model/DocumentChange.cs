@@ -51,6 +51,9 @@ public sealed record BlockRemoved(Block Block) : DocumentChange;
 /// <param name="Property">The name of the property, as <c>nameof</c> gives it.</param>
 public sealed record PropertyChanged(object Target, string Property) : DocumentChange;
 
+/// <summary>The site of the document was changed: see <see cref="Document.Site"/>.</summary>
+public sealed record SiteChanged(Site OldSite, Site NewSite) : DocumentChange;
+
 /// <summary>A layer was added to <see cref="Document.Layers"/>, or removed from it.</summary>
 public sealed record LayersChanged(Layer Layer, bool Added) : DocumentChange;
 

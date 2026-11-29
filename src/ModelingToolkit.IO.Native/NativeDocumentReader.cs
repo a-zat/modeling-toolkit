@@ -82,6 +82,10 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
             {
                 document.AddLayer(new Layer(entry.Name) { IsHidden = entry.Hidden == true });
             }
+            if (manifest.Site is { } site)
+            {
+                document.Site = ToSite(site);
+            }
             // Every block exists before any is filled, so that references can point to all of them.
             document.Blocks.AddRange(manifest.Blocks.Select(entry => new Block(entry.Name)));
             document.Root.Name = manifest.Root.Name;
@@ -168,7 +172,32 @@ public sealed class NativeDocumentReader(IGeometryKernel kernel) : IDocumentRead
             return new Texture(entry.Name, entry.MediaType, data.ToArray());
         }
 
-        private static Material ToMaterial(MaterialEntry entry, List<Texture> textures)
+        private static Site ToSite(SiteEntry entry)
+    {
+        if (entry.GroundColor is not { Length: 3 } ground)
+        {
+            throw new InvalidDataException("The colour of the ground of the site needs its red, green and blue.");
+        }
+        DateOnly? date = null;
+        if (entry.Date is { } text)
+        {
+            date = DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out DateOnly day)
+                ? day
+                : throw new InvalidDataException($"The day of the site, \"{text}\", is not a date.");
+        }
+        return new Site
+        {
+            Latitude = entry.Latitude,
+            NorthAngle = entry.NorthAngle,
+            TimeOfDay = entry.TimeOfDay,
+            Date = date,
+            Cloudiness = entry.Cloudiness,
+            GroundColor = new Color(ground[0], ground[1], ground[2]),
+        }.Normalized();
+    }
+
+    private static Material ToMaterial(MaterialEntry entry, List<Texture> textures)
         {
             if (entry.BaseColor.Length != 4)
             {

@@ -5,8 +5,8 @@ namespace ModelingToolkit.Gui;
 
 /// <summary>
 /// The settings in <c>settings.json</c>, in the folder of the application data of the user (on macOS
-/// <c>~/Library/Application Support/ModelingToolkit</c>), written when they change and read again when the file is
-/// edited. A file that cannot be read leaves the settings as they were.
+/// <c>~/Library/Application Support/ModelingToolkit</c>), written once they stop changing, as a slider dragged changes
+/// them many times, and read again when the file is edited. A file that cannot be read leaves the settings as they were.
 /// </summary>
 internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
 {
@@ -21,6 +21,12 @@ internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
     private readonly FileSystemWatcher? _watcher;
     private string? _written; // the text last written, whose change notifications are our own
     private AppSettings _last = new(); // the settings last read or written
+    private readonly Lock _lock = new();
+    private readonly Timer _writer;
+    private bool _pending; // settings saved and not yet written
+
+    /// <summary>How long the settings must stay as they are before they are written.</summary>
+    public static TimeSpan WriteDelay { get; } = TimeSpan.FromMilliseconds(300);
 
     public JsonSettingsStore()
         : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -31,6 +37,7 @@ internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
     public JsonSettingsStore(string location)
     {
         Location = location;
+        _writer = new Timer(_ => Flush());
         string folder = Path.GetDirectoryName(location)!;
         try
         {
@@ -57,13 +64,24 @@ internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
 
     public AppSettings Load()
     {
+        lock (_lock)
+        {
+            if (_pending)
+            {
+                return _last; // newer than the file, which they are about to replace
+            }
+        }
         try
         {
             if (File.Exists(Location))
             {
                 // A file being written, or edited into something that is not settings, leaves them as they were.
-                _last = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Location!), Options) ?? _last;
-                return _last;
+                AppSettings read = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(Location!), Options) ?? _last;
+                lock (_lock)
+                {
+                    _last = read;
+                }
+                return read;
             }
         }
         catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
@@ -71,15 +89,41 @@ internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
             return _last;
         }
 
-        Save(_last); // there to be edited
+        Write(_last); // there to be edited
         return _last;
     }
 
-    /// <summary>Writes the settings beside the file, then puts them in its place, so that it is never read half written.</summary>
+    /// <summary>Keeps the settings, and writes them once they stay as they are for <see cref="WriteDelay"/>.</summary>
     public void Save(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        _last = settings;
+        lock (_lock)
+        {
+            _last = settings;
+            _pending = true;
+        }
+        _writer.Change(WriteDelay, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Writes the settings kept and not yet written, at once.</summary>
+    public void Flush()
+    {
+        AppSettings settings;
+        lock (_lock)
+        {
+            if (!_pending)
+            {
+                return;
+            }
+            _pending = false;
+            settings = _last;
+        }
+        Write(settings);
+    }
+
+    // Beside the file, then put in its place, so that it is never read half written.
+    private void Write(AppSettings settings)
+    {
         string text = JsonSerializer.Serialize(settings, Options);
         string temporary = Location + ".writing";
         try
@@ -105,7 +149,12 @@ internal sealed class JsonSettingsStore : ISettingsStore, IDisposable
         }
     }
 
-    public void Dispose() => _watcher?.Dispose();
+    public void Dispose()
+    {
+        _writer.Dispose();
+        Flush();
+        _watcher?.Dispose();
+    }
 
     private void OnFileChanged(object sender, FileSystemEventArgs e)
     {
