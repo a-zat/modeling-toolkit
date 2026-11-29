@@ -181,7 +181,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         EndMode();
         Properties.Know(document, root, statistics);
         Properties.IsOfBlock = !ReferenceEquals(root, document.Root);
-        _viewPoints = null;
+        _viewPoints = new PointsOfView(root);
         // The outline follows each change as it happens; the rest of the workspace, those made together once done.
         ModelTree.Show(root, Entities);
         Layers.Show(root);
@@ -287,7 +287,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
         ShowProperties(refresh: true);
         ShowOverlay(); // the box of the selection, moved
-        _viewPoints = null;
+        _viewPoints?.Forget();
         UpdateBeacons();
     }
 
@@ -571,7 +571,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
             double floor = Document?.GetBoundingBox() is { IsEmpty: false } box ? box.Min.Z : 0;
             StartWalkAt(new Point3d(eye.X, eye.Y, floor));
         }
-        SitAt((anchor, chain));
+        SitAt(new PointOfView(anchor, chain));
     }
 
     private static readonly Avalonia.Media.Color AnchorColor = Avalonia.Media.Color.FromRgb(0xE8, 0x8A, 0x1A);
@@ -1199,7 +1199,7 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         }
         var beacons = new List<WalkBeacon>(Animations.Beacons());
         // Where to sit is of the walk.
-        foreach ((AnchorEntity anchor, BlockReference[] chain) in IsWalking ? ViewPoints() : [])
+        foreach ((AnchorEntity anchor, BlockReference[] chain) in IsWalking ? _viewPoints?.All ?? [] : [])
         {
             if (anchor != _seatAnchor)
             {
@@ -1211,82 +1211,15 @@ public sealed partial class WorkspaceViewModel : ObservableObject
         Beacons = beacons;
     }
 
-    private List<(AnchorEntity Anchor, BlockReference[] Chain)>? _viewPoints;
+    // The points of view of the root, which a click while walking sits at; null before a document.
+    private PointsOfView? _viewPoints;
 
-    // The points of view of the root, each with the references from the root to the one holding it, once for every
-    // place it is in; found again after a change of the document.
-    private List<(AnchorEntity Anchor, BlockReference[] Chain)> ViewPoints()
-    {
-        if (_viewPoints is not null)
-        {
-            return _viewPoints;
-        }
-        var found = new List<(AnchorEntity, BlockReference[])>();
-        var chain = new List<BlockReference>();
-        void Walk(Block block)
-        {
-            foreach (Entity entity in block.Entities)
-            {
-                if (entity is AnchorEntity { Kind: AnchorKind.PointOfView } anchor)
-                {
-                    found.Add((anchor, [.. chain]));
-                }
-                else if (entity is BlockReference reference && chain.Count < 64)
-                {
-                    chain.Add(reference);
-                    Walk(reference.Block);
-                    chain.RemoveAt(chain.Count - 1);
-                }
-            }
-        }
-        if (Root is { } root)
-        {
-            Walk(root);
-        }
-        return _viewPoints = found;
-    }
-
-    /// <summary>How far from the click a point of view of what was clicked may be, in millimetres.</summary>
-    private const double ViewPointReach = 1500;
-
-    // The point of view of what was clicked: among those inside the components of the path, the innermost, then the
-    // nearest to the point clicked, within reach.
-    private (AnchorEntity Anchor, BlockReference[] Chain)? PointOfViewAt(IReadOnlyList<Entity>? path, Point3d point)
-    {
-        if (path is null || ViewPoints() is not { Count: > 0 } all)
-        {
-            return null;
-        }
-        BlockReference[] references = [.. path.OfType<BlockReference>()];
-        (AnchorEntity, BlockReference[])? best = null;
-        int bestDepth = 0;
-        double bestDistance = double.MaxValue;
-        foreach ((AnchorEntity anchor, BlockReference[] chain) in all)
-        {
-            int depth = 0;
-            while (depth < references.Length && depth < chain.Length && references[depth] == chain[depth])
-            {
-                depth++;
-            }
-            if (depth < AnimationsViewModel.Owning(chain) || depth < bestDepth)
-            {
-                continue;
-            }
-            Point3d eye = PlacementOf(chain).Apply(anchor.Point);
-            // Across the floor: the eyes are above what is clicked.
-            double distance = Math.Sqrt((eye.X - point.X) * (eye.X - point.X) + (eye.Y - point.Y) * (eye.Y - point.Y));
-            if (distance <= ViewPointReach && (depth > bestDepth || distance < bestDistance))
-            {
-                best = (anchor, chain);
-                bestDepth = depth;
-                bestDistance = distance;
-            }
-        }
-        return best;
-    }
+    // The point of view of what was clicked; null for none.
+    private PointOfView? PointOfViewAt(IReadOnlyList<Entity>? path, Point3d point) =>
+        _viewPoints?.At(path, point, PlacementOf, AnimationsViewModel.Owning);
 
     // Looks from a point of view: the eyes at its origin, the way its X axis faces across the floor.
-    private void SitAt((AnchorEntity Anchor, BlockReference[] Chain) view)
+    private void SitAt(PointOfView view)
     {
         Transform frame = PlacementOf(view.Chain) * view.Anchor.Placement;
         Vector3d ahead = frame.ApplyVector(Vector3d.UnitX);
