@@ -24,7 +24,6 @@ public sealed partial class PropertiesViewModel : ObservableObject
 {
     public PropertiesViewModel()
     {
-        Variants.Refused = message => Refused?.Invoke(message);
         Picker.Chosen = Paint;
         Title = string.Empty;
         Kind = string.Empty;
@@ -44,8 +43,11 @@ public sealed partial class PropertiesViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasSelection { get; private set; }
 
-    /// <summary>Runs the commands that the panel makes, as the edits of its fields; null when nothing can be edited.</summary>
-    public Func<IEditCommand, bool>? Edit { get; set; }
+    /// <summary>
+    /// What the panel changes the document through, as the edits of its fields, and the entities selected; null when
+    /// nothing can be edited.
+    /// </summary>
+    public IDocumentEditing? Editing { get; set; }
 
     /// <summary>The movements of the selection, shown in a section of its properties.</summary>
     public AnimationsViewModel? Animations { get; set; }
@@ -80,12 +82,12 @@ public sealed partial class PropertiesViewModel : ObservableObject
                 // The model has the name of its scene in glTF, a block the name it is listed by: they always have one.
                 if (name is not null && name != root.Name)
                 {
-                    Edit?.Invoke(new RenameBlockCommand(root, name));
+                    Editing?.Edit(new RenameBlockCommand(root, name));
                 }
             }
             else if (_node?.Entity is { } entity && name != entity.Name)
             {
-                Edit?.Invoke(new RenameCommand(entity, name, _document));
+                Editing?.Edit(new RenameCommand(entity, name, _document));
             }
             OnPropertyChanged(); // the name the entity has, if the edit was refused or trimmed
         }
@@ -122,19 +124,17 @@ public sealed partial class PropertiesViewModel : ObservableObject
             {
                 try
                 {
-                    Edit?.Invoke(new RenameBlockCommand(block, value, _document));
+                    Editing?.Edit(new RenameBlockCommand(block, value, _document));
                 }
                 catch (EditRefusedException exception)
                 {
-                    Refused?.Invoke(exception.Message);
+                    Editing?.Report(exception.Message);
                 }
             }
             OnPropertyChanged();
         }
     }
 
-    /// <summary>Tells why an edit of a field was refused, as the status bar does.</summary>
-    public Action<string>? Refused { get; set; }
 
     /// <summary>Begins to place an anchor or a point of view on the component selected, by a click in the 3D view.</summary>
     public Action<AnchorKind>? PlaceAnchor { get; set; }
@@ -182,15 +182,12 @@ public sealed partial class PropertiesViewModel : ObservableObject
         }
         if (commands.Count > 0)
         {
-            Edit?.Invoke(commands.Count == 1 ? commands[0] : new CompositeCommand("Attach", commands));
+            Editing?.Edit(commands.Count == 1 ? commands[0] : new CompositeCommand("Attach", commands));
         }
     }
 
-    /// <summary>
-    /// The entities selected in the outline, which a layer chosen goes to when the one shown is among them; null for the
-    /// one shown alone.
-    /// </summary>
-    public Func<IReadOnlyList<Entity>>? SelectedEntities { get; set; }
+    // The entities selected, which a layer chosen goes to when the one shown is among them.
+    private IReadOnlyList<Entity> SelectedEntities => [.. (Editing?.Selection?.Paths ?? []).Select(path => path[^1])];
 
     /// <summary>Whether the selection is an entity, which is on a layer or on none.</summary>
     [ObservableProperty]
@@ -210,7 +207,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
 
     // The entities a layer chosen goes to: those selected with the one shown, or it alone.
     private List<Entity> LayerTargets(Entity shown) =>
-        SelectedEntities?.Invoke() is { Count: > 1 } selected && selected.Contains(shown) ? [.. selected] : [shown];
+        SelectedEntities is { Count: > 1 } selected && selected.Contains(shown) ? [.. selected] : [shown];
 
     private void ShowLayer(ModelNodeViewModel? node)
     {
@@ -249,11 +246,11 @@ public sealed partial class PropertiesViewModel : ObservableObject
         List<Entity> targets = LayerTargets(entity);
         if (!choice.IsNew)
         {
-            Edit?.Invoke(new SetLayerCommand(targets, choice.Layer));
+            Editing?.Edit(new SetLayerCommand(targets, choice.Layer));
             return;
         }
         var layer = new Layer(LayersViewModel.NewName(document));
-        Edit?.Invoke(new CompositeCommand("New layer",
+        Editing?.Edit(new CompositeCommand("New layer",
             [new AddLayerCommand(document, layer), new SetLayerCommand(targets, layer)]));
     }
 
@@ -267,7 +264,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
     private void ShowAnchors(ModelNodeViewModel? node)
     {
         Anchors.Clear();
-        if (node is not { Entity: BlockReference component, Path: { } path } || Edit is not { } edit)
+        if (node is not { Entity: BlockReference component, Path: { } path } || Editing is not { } editing)
         {
             HasAnchors = false;
             CanAttach = false;
@@ -278,7 +275,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
         HasAnchors = true;
         foreach (AnchorEntity anchor in component.Block.Entities.OfType<AnchorEntity>())
         {
-            Anchors.Add(new AnchorRowViewModel(anchor, path, edit, LookFrom));
+            Anchors.Add(new AnchorRowViewModel(anchor, path, editing.Edit, LookFrom));
         }
         Attachment? current = _document?.AttachmentOf(component) is { IsActive: true } active ? active : null;
         var choices = new List<AttachChoice>
@@ -350,25 +347,25 @@ public sealed partial class PropertiesViewModel : ObservableObject
 
     private void ShowVariants(ModelNodeViewModel? node)
     {
-        if (Edit is not { } edit)
+        if (Editing is not { } editing)
         {
             Variants.Clear();
         }
         else if (node is { IsRoot: true, Document: { } document, Block: { } block } && IsOfBlock)
         {
-            Variants.ShowSets(document, block, edit);
+            Variants.ShowSets(document, block, editing);
         }
         else if (node?.Entity is BlockReference { Block.VariantSets.Count: > 0 } reference)
         {
-            Variants.ShowChoices(reference, [.. (SelectedEntities?.Invoke() ?? []).OfType<BlockReference>()], edit);
+            Variants.ShowChoices(reference, [.. SelectedEntities.OfType<BlockReference>()], editing);
         }
         else
         {
             Variants.Clear();
         }
         // The parts selected in the tab of a block, shown or hidden by the options of its variants.
-        if (Edit is { } editParts && IsOfBlock && node is { IsRoot: false } && _document is { } partsDocument &&
-            _root is { VariantSets.Count: > 0 } root && SelectedPaths?.Invoke() is { Count: > 0 } paths)
+        if (Editing is { Selection.Paths: { Count: > 0 } paths } editParts && IsOfBlock && node is { IsRoot: false } &&
+            _document is { } partsDocument && _root is { VariantSets.Count: > 0 } root)
         {
             Variants.ShowParts(partsDocument, root, paths, editParts);
         }
@@ -378,8 +375,6 @@ public sealed partial class PropertiesViewModel : ObservableObject
         }
     }
 
-    /// <summary>The paths of the entities selected, from the root of the outline.</summary>
-    public Func<IReadOnlyList<IReadOnlyList<Entity>>>? SelectedPaths { get; set; }
 
     /// <summary>The material of the surfaces selected; null when they have none, or different ones.</summary>
     public Material? Material { get; private set; }
@@ -416,7 +411,7 @@ public sealed partial class PropertiesViewModel : ObservableObject
             commands.Add(new AddMaterialCommand(document, material));
         }
         commands.AddRange(_surfaces.Select(surfaces => surfaces.Paint(material)));
-        Edit?.Invoke(commands.Count == 1 ? commands[0] : new CompositeCommand("Paint", commands));
+        Editing?.Edit(commands.Count == 1 ? commands[0] : new CompositeCommand("Paint", commands));
     }
 
     // The material of the surfaces, as the row shows it.

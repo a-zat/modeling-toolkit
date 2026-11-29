@@ -132,7 +132,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     [RelayCommand]
     private async Task Delete(ModelNodeViewModel? node)
     {
-        if (node?.Entity is null || Edit is not { } edit)
+        if (node?.Entity is null || Editing is not { } editing)
         {
             return;
         }
@@ -149,7 +149,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         }
         if (Core.Editing.DeleteCommand.Of(targets.Select(n => n.Entity!)) is { } command)
         {
-            edit(command);
+            editing.Edit(command);
         }
     }
 
@@ -158,8 +158,8 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     /// <summary>Executed with the node of a component to open its block, in a workspace of its own.</summary>
     public System.Windows.Input.ICommand? OpenCommand { get; set; }
 
-    /// <summary>Runs the commands that rename, show or hide the entities; null when nothing can be edited.</summary>
-    public Func<IEditCommand, bool>? Edit { get; set; }
+    /// <summary>What the outline changes the document through; null when nothing can be edited.</summary>
+    public IDocumentEditing? Editing { get; set; }
 
     /// <summary>Shows a hidden entity, or hides a shown one, by a command that can be undone.</summary>
     [RelayCommand]
@@ -167,7 +167,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     {
         if (node?.Entity is { } entity)
         {
-            Edit?.Invoke(new SetHiddenCommand(TargetsOf(node).Select(n => n.Entity!), !entity.IsHidden));
+            Editing?.Edit(new SetHiddenCommand(TargetsOf(node).Select(n => n.Entity!), !entity.IsHidden));
         }
     }
 
@@ -179,7 +179,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(dragged);
         ArgumentNullException.ThrowIfNull(target);
-        return Edit is not null && dragged.Entity is BlockReference reference && target.Block is { } block &&
+        return Editing is not null && dragged.Entity is BlockReference reference && target.Block is { } block &&
             !ReferenceEquals(reference.Owner, block) && !MoveToBlockCommand.Places(reference.Block, block);
     }
 
@@ -199,7 +199,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         int end = target.Block!.Entities.Count;
         List<IEditCommand> commands = [.. InBlockOrder(moved).Select(node => new MoveToBlockCommand(
             (BlockReference)node.Entity!, Placement(node.Path.Take(node.Path.Count - 1)), target.Block!, Placement(into), end))];
-        if (Edit?.Invoke(commands.Count == 1 ? commands[0] : new CompositeCommand("Move into block", commands)) != true)
+        if (Editing?.Edit(commands.Count == 1 ? commands[0] : new CompositeCommand("Move into block", commands)) != true)
         {
             return false;
         }
@@ -225,7 +225,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         }
         Entity copy = TransformCommands.Duplicate(entity, Core.Geometry.Transform.Identity);
         copy.IsHidden = entity.IsHidden;
-        if (Edit?.Invoke(new AddEntityCommand("Duplicate", owner, copy)) == true)
+        if (Editing?.Edit(new AddEntityCommand("Duplicate", owner, copy)) == true)
         {
             Select([.. node.Path.Take(node.Path.Count - 1), copy]);
         }
@@ -249,7 +249,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
                 Placement(moved.Path.Take(moved.Path.Count - 1)), target, Placement(up), target.Entities.Count));
         }
         IReadOnlyList<Entity> into = [.. node!.Path.Take(node.Path.Count - 2)];
-        if (Edit?.Invoke(commands.Count == 1 ? commands[0] : new CompositeCommand("Move out", commands)) == true)
+        if (Editing?.Edit(commands.Count == 1 ? commands[0] : new CompositeCommand("Move out", commands)) == true)
         {
             Select([.. into, node.Entity!]);
         }
@@ -283,7 +283,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
             .. InBlockOrder(made).Select(n => (IEditCommand)new DeleteCommand(n.Entity!)),
             .. inOrder.Select(n => new AddEntityCommand("Make component", component.Reference.Block, n.Entity!)),
         ];
-        if (Edit?.Invoke(new CompositeCommand("Make component", commands)) == true)
+        if (Editing?.Edit(new CompositeCommand("Make component", commands)) == true)
         {
             Select([.. into, component.Reference]);
         }
@@ -310,7 +310,7 @@ public sealed partial class ModelTreeViewModel : ObservableObject
     [RelayCommand]
     private void StartRename(ModelNodeViewModel? node)
     {
-        if (node is { HasEntity: true } or { IsRoot: true } && Edit is not null)
+        if (node is { HasEntity: true } or { IsRoot: true } && Editing is not null)
         {
             node.EditedName = node.Name;
             node.IsRenaming = true;
@@ -333,11 +333,11 @@ public sealed partial class ModelTreeViewModel : ObservableObject
         }
         if (node is { IsRoot: true, Block: { } root })
         {
-            Edit?.Invoke(new RenameBlockCommand(root, name)); // the name of the model, or of the block
+            Editing?.Edit(new RenameBlockCommand(root, name)); // the name of the model, or of the block
         }
         else if (node.Entity is { } entity)
         {
-            Edit?.Invoke(new RenameCommand(entity, name, _document));
+            Editing?.Edit(new RenameCommand(entity, name, _document));
         }
     }
 

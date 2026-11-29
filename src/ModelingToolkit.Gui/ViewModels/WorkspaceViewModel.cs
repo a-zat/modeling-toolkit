@@ -25,16 +25,13 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     internal WorkspaceViewModel(MainWindowViewModel shell, IGeometryKernel? kernel)
     {
         _shell = shell;
-        Properties.Edit = Edit;
+        var editing = new PanelEditing(this);
+        Properties.Editing = editing;
         Properties.Animations = Animations;
-        Properties.Refused = message => shell.StatusMessage = message;
         Properties.PlaceAnchor = PlaceAnchor;
         Properties.LookFrom = row => LookFrom(row.Anchor, row.Path);
-        ModelTree.Edit = Edit;
-        Layers.Edit = Edit;
-        Layers.Select = path => Entities?.Select(path);
-        Properties.SelectedPaths = () => SelectedPaths;
-        Properties.SelectedEntities = () => [.. (Entities?.Paths ?? []).Select(path => path[^1])];
+        ModelTree.Editing = editing;
+        Layers.Editing = editing;
         ModelTree.SelectedNodes.CollectionChanged += (_, _) => ShowProperties(refresh: true);
         Pose = Animations.Pose;
         Animations.PropertyChanged += OnAnimationsChanged;
@@ -898,6 +895,16 @@ public sealed partial class WorkspaceViewModel : ObservableObject
     private readonly ToolHost _toolHost;
 
     // What the tools work on: the open document, and the selection, whose entity is the node of the model tree.
+    // What the panels of the workspace edit its document through: its session, its status bar and its selection.
+    private sealed class PanelEditing(WorkspaceViewModel owner) : IDocumentEditing
+    {
+        public bool Edit(IEditCommand command) => owner.Edit(command);
+
+        public void Report(string message) => owner._shell.StatusMessage = message;
+
+        public EntitySelection? Selection => owner.Entities;
+    }
+
     private sealed class ToolHost(WorkspaceViewModel owner) : IToolHost
     {
         public EditSession Session => owner.Session!;

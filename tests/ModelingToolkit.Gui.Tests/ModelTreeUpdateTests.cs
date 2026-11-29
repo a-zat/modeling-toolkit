@@ -22,7 +22,7 @@ public sealed class ModelTreeUpdateTests
         document.Blocks.Add(room);
         document.Root.Entities.Add(new BlockReference(room, Transform.Translation(100, 0, 0)));
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         ModelNodeViewModel dragged = tree.Model!.Children[0].Children[0];
 
@@ -57,7 +57,7 @@ public sealed class ModelTreeUpdateTests
         document.Blocks.AddRange([chair, room]);
         document.Root.Entities.Add(new BlockReference(room, Transform.Identity));
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         IReadOnlyList<ModelNodeViewModel> nodes = tree.Model!.Children[0].Children;
         tree.SelectedNodes.Add(nodes[0]);
@@ -100,7 +100,7 @@ public sealed class ModelTreeUpdateTests
             document.Root.Entities.Add(added);
         }
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         tree.SelectedNodes.Add(tree.Model!.Children[0]);
         tree.SelectedNodes.Add(tree.Model.Children[2]);
@@ -127,7 +127,7 @@ public sealed class ModelTreeUpdateTests
         document.Root.Entities.Add(b);
         document.Root.Entities.Add(c);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         // The meshes of the model are listed under one geometry node.
         IReadOnlyList<ModelNodeViewModel> meshes = tree.Model!.Children.Single(node => node.IsGeometry).Children;
@@ -160,7 +160,7 @@ public sealed class ModelTreeUpdateTests
         bool answer = false;
         var tree = new ModelTreeViewModel
         {
-            Edit = command => { session.Execute(command); return true; },
+            Editing = new SessionEditing(session),
             ConfirmDelete = (what, count) =>
             {
                 asked.Add((what, count));
@@ -191,7 +191,7 @@ public sealed class ModelTreeUpdateTests
         document.Blocks.Add(chair);
         document.Root.Entities.Add(original);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
 
         tree.DuplicateCommand.Execute(tree.Model!.Children[0]);
@@ -214,7 +214,7 @@ public sealed class ModelTreeUpdateTests
         document.Blocks.Add(wheel);
         document.Root.Entities.Add(reference);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         ModelNodeViewModel node = tree.Model!.Children[0];
 
@@ -268,7 +268,7 @@ public sealed class ModelTreeUpdateTests
         var placed = new BlockReference(wardrobe, Transform.Identity);
         document.Root.Entities.Add(placed);
         var session = new ModelingToolkit.Core.Editing.EditSession(document);
-        var tree = new ModelTreeViewModel { Edit = command => { session.Execute(command); return true; } };
+        var tree = new ModelTreeViewModel { Editing = new SessionEditing(session) };
         tree.Show(document.Root);
         ModelNodeViewModel wardrobeNode = tree.Model!.Children[0];
         ModelNodeViewModel hingedNode = wardrobeNode.Children[0];

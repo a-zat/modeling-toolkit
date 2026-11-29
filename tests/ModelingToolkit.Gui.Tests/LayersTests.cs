@@ -32,16 +32,14 @@ public sealed class LayersTests
     private static MeshEntity Square() =>
         new([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0)], [new(0, 1, 2), new(0, 2, 3)]);
 
-    private bool Edit(IEditCommand command)
-    {
-        _session.Execute(command);
-        return true;
-    }
+    private SessionEditing Editing => _editing ??= new SessionEditing(_session);
+
+    private SessionEditing? _editing;
 
     [Fact]
     public void The_outline_by_layer_lists_what_is_on_each_layer_and_then_the_model_space_on_none()
     {
-        var layers = new LayersViewModel { Edit = Edit, IsShown = true };
+        var layers = new LayersViewModel { Editing = Editing, IsShown = true };
         layers.Show(_document.Root);
         _session.Execute(new SetLayerCommand([_table], _living));
 
@@ -52,10 +50,8 @@ public sealed class LayersTests
         _session.Execute(new SetLayerCommand([_chair], _living));
         LayerItemViewModel chair = layers.Rows[0].Items[1];
         Assert.Equal(("Chair", "Table"), (chair.Name, chair.Where));
-        IReadOnlyList<Entity>? selected = null;
-        layers.Select = path => selected = path;
         layers.SelectedItem = chair;
-        Assert.Equal([_table, _chair], selected);
+        Assert.Equal([_table, _chair], Editing.Selection.Primary);
 
         layers.ToggleVisibleCommand.Execute(layers.Rows[0]);
         Assert.True(_living.IsHidden);
@@ -69,7 +65,7 @@ public sealed class LayersTests
     [Fact]
     public void A_layer_added_is_named_apart_and_renamed_from_its_row()
     {
-        var layers = new LayersViewModel { Edit = Edit, IsShown = true };
+        var layers = new LayersViewModel { Editing = Editing, IsShown = true };
         layers.Show(_document.Root);
 
         layers.AddLayerCommand.Execute(null);
@@ -85,12 +81,12 @@ public sealed class LayersTests
     [Fact]
     public void The_properties_put_the_entities_selected_on_a_layer_and_show_the_one_from_above()
     {
-        var tree = new ModelTreeViewModel { Edit = Edit };
+        var tree = new ModelTreeViewModel { Editing = Editing };
         tree.Show(_document.Root);
-        var properties = new PropertiesViewModel { Edit = Edit };
+        var properties = new PropertiesViewModel { Editing = Editing };
         properties.Know(_document, _document.Root, DocumentStatistics.Of(_document));
         ModelNodeViewModel table = tree.Model!.Children[0];
-        properties.SelectedEntities = () => [_table, _floor];
+        Editing.Selection.Select([[_table], [_floor]], add: false);
         properties.Show(table);
 
         Assert.Equal("None", properties.LayerName);
@@ -99,7 +95,7 @@ public sealed class LayersTests
         Assert.Same(_living, _table.Layer);
         Assert.Same(_living, _floor.Layer);
 
-        properties.SelectedEntities = null;
+        Editing.Selection.Clear();
         properties.Show(table.Children.Single(node => node.Entity == _chair));
         Assert.Equal("Living room (from above)", properties.LayerName);
         properties.ChooseLayerCommand.Execute(properties.LayerChoices[^1]); // a new layer

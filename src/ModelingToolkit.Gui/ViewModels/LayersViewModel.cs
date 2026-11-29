@@ -19,11 +19,11 @@ public sealed partial class LayersViewModel : ObservableObject
     /// <summary>The layers, then the entities on none.</summary>
     public ObservableCollection<LayerRowViewModel> Rows { get; } = [];
 
-    /// <summary>Runs the commands that add, rename, show, hide and delete layers; null when nothing can be edited.</summary>
-    public Func<IEditCommand, bool>? Edit { get; set; }
-
-    /// <summary>Selects an entity in the model, given its path.</summary>
-    public Action<IReadOnlyList<Entity>>? Select { get; set; }
+    /// <summary>
+    /// What the layers are added, renamed, shown, hidden and deleted through, and the entities selected from their rows;
+    /// null when nothing can be edited.
+    /// </summary>
+    public IDocumentEditing? Editing { get; set; }
 
     /// <summary>Whether the outline by layer is the one shown: it follows the changes of the model only then.</summary>
     public bool IsShown
@@ -48,7 +48,7 @@ public sealed partial class LayersViewModel : ObservableObject
     {
         if (value is LayerItemViewModel item)
         {
-            Select?.Invoke(item.Path);
+            Editing?.Selection?.Select(item.Path);
         }
     }
 
@@ -91,12 +91,12 @@ public sealed partial class LayersViewModel : ObservableObject
     [RelayCommand]
     private void AddLayer()
     {
-        if (_document is not { } document || Edit is not { } edit)
+        if (_document is not { } document || Editing is not { } editing)
         {
             return;
         }
         var layer = new Layer(NewName(document));
-        if (edit(new AddLayerCommand(document, layer)) && Rows.FirstOrDefault(row => ReferenceEquals(row.Layer, layer)) is { } added)
+        if (editing.Edit(new AddLayerCommand(document, layer)) && Rows.FirstOrDefault(row => ReferenceEquals(row.Layer, layer)) is { } added)
         {
             added.StartRename();
         }
@@ -107,7 +107,7 @@ public sealed partial class LayersViewModel : ObservableObject
     {
         if (row?.Layer is { } layer)
         {
-            Edit?.Invoke(new SetLayerHiddenCommand(layer, !layer.IsHidden));
+            Editing?.Edit(new SetLayerHiddenCommand(layer, !layer.IsHidden));
         }
     }
 
@@ -117,14 +117,14 @@ public sealed partial class LayersViewModel : ObservableObject
     {
         if (row?.Layer is { } layer && _document is { } document)
         {
-            Edit?.Invoke(new DeleteLayerCommand(document, layer));
+            Editing?.Edit(new DeleteLayerCommand(document, layer));
         }
     }
 
     [RelayCommand]
     private void StartRename(LayerRowViewModel? row)
     {
-        if (Edit is not null)
+        if (Editing is not null)
         {
             row?.StartRename();
         }
@@ -142,7 +142,7 @@ public sealed partial class LayersViewModel : ObservableObject
         string name = row.EditedName.Trim();
         if (name.Length > 0 && name != layer.Name)
         {
-            Edit?.Invoke(new RenameLayerCommand(layer, name));
+            Editing?.Edit(new RenameLayerCommand(layer, name));
         }
     }
 

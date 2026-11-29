@@ -27,7 +27,7 @@ public sealed record MenuChoice(string Label, object? Value)
 /// </summary>
 public sealed partial class VariantsViewModel : ObservableObject
 {
-    private Func<IEditCommand, bool>? _edit;
+    private IDocumentEditing? _editing;
     private Document? _document;
     private Block? _block;
 
@@ -67,14 +67,14 @@ public sealed partial class VariantsViewModel : ObservableObject
     /// path from the block.
     /// </summary>
     public void ShowParts(Document document, Block block, IReadOnlyList<IReadOnlyList<Entity>> paths,
-        Func<IEditCommand, bool> edit)
+        IDocumentEditing editing)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(block);
         ArgumentNullException.ThrowIfNull(paths);
         _document = document;
         _block = block;
-        _edit = edit;
+        _editing = editing;
         Parts = [.. block.VariantSets.Select((set, s) => new VariantPartsRow(set.Name, [.. set.Options.Select((option, o) =>
         {
             int hiding = paths.Count(path => option.Hides(path, 0));
@@ -118,11 +118,11 @@ public sealed partial class VariantsViewModel : ObservableObject
     }
 
     /// <summary>The choices of components, the one shown and the others selected with it that place the same block.</summary>
-    public void ShowChoices(BlockReference shown, IReadOnlyList<BlockReference> references, Func<IEditCommand, bool> edit)
+    public void ShowChoices(BlockReference shown, IReadOnlyList<BlockReference> references, IDocumentEditing editing)
     {
         ArgumentNullException.ThrowIfNull(shown);
         ArgumentNullException.ThrowIfNull(references);
-        _edit = edit;
+        _editing = editing;
         Sets = [];
         IsEditing = false;
         List<BlockReference> targets = [.. references.Where(reference => reference.Block == shown.Block)];
@@ -150,13 +150,13 @@ public sealed partial class VariantsViewModel : ObservableObject
     }
 
     /// <summary>The sets of variants of a block to edit, as the block of a tab.</summary>
-    public void ShowSets(Document document, Block block, Func<IEditCommand, bool> edit)
+    public void ShowSets(Document document, Block block, IDocumentEditing editing)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(block);
         _document = document;
         _block = block;
-        _edit = edit;
+        _editing = editing;
         Choices = [];
         HasChoices = false;
         IsEditing = true;
@@ -283,17 +283,14 @@ public sealed partial class VariantsViewModel : ObservableObject
     {
         try
         {
-            return _edit?.Invoke(command()) == true;
+            return _editing?.Edit(command()) == true;
         }
         catch (EditRefusedException exception)
         {
-            Refused?.Invoke(exception.Message);
+            _editing?.Report(exception.Message);
             return false;
         }
     }
-
-    /// <summary>Tells why a change was refused.</summary>
-    public Action<string>? Refused { get; set; }
 
     private static string Unique(string name, IEnumerable<string> taken)
     {
