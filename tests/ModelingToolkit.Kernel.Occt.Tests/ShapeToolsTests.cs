@@ -108,4 +108,64 @@ public sealed class ShapeToolsTests
         Assert.Equal(Math.PI * 300, arc.Length, precision: 6);
         Assert.Equal(300, arc.Middle.Y, precision: 6);
     }
+
+    private void Line(double x0, double y0, double x1, double y1)
+    {
+        LineTool line = Active(new LineTool(_kernel));
+        line.Click(At(x0, y0));
+        line.Click(At(x1, y1));
+        line.Key(ToolKey.Escape, ToolModifiers.None);
+        line.Deactivate();
+    }
+
+    [Fact]
+    public void The_bulge_of_an_arc_snaps_to_half_a_circle_and_to_a_point_snapped_to()
+    {
+        Line(100, 1200, 100, 1300);
+        ArcTool tool = Active(new ArcTool(_kernel));
+        tool.Click(At(0, 0));
+        tool.Click(At(600, 0));
+
+        tool.Hover(At(300, 294)); // within the distance that snaps of half a circle
+        Assert.Equal("300 mm", tool.Measurement);
+        Assert.Equal(InferenceKind.HalfCircle, _host.Preview.Inference?.Kind);
+        Assert.All(_host.Preview.Lines.Skip(1), line => Assert.Equal(InferenceKind.HalfCircle, line.Along));
+        tool.Hover(At(300, 250));
+        Assert.Equal("250 mm", tool.Measurement);
+        tool.Click(At(300, 294));
+        Assert.Contains(Arcs(), arc => Math.Abs(arc.Radius - 300) < 1e-6);
+
+        // Through the end of the line, away from the middle of the chord: the arc passes through it.
+        tool.Click(At(0, 1000));
+        tool.Click(At(600, 1000));
+        tool.Click(At(101, 1201));
+        Assert.Contains(Arcs(), arc => arc.Centre.Y > 900 &&
+            Math.Abs(arc.Centre.DistanceTo(new Point3d(100, 1200, 0)) - arc.Radius) < 1e-6 &&
+            Math.Abs(arc.Centre.DistanceTo(new Point3d(0, 1000, 0)) - arc.Radius) < 1e-6);
+    }
+
+    private IEnumerable<CircleInfo> Arcs() => Enumerable.Range(0, _kernel.CountElements(Shape).Edges)
+        .Select(e => _kernel.GetEdgeInfo(Shape, e).Circle).OfType<CircleInfo>();
+
+    [Fact]
+    public void An_arc_snaps_tangent_to_an_edge_ending_at_its_start()
+    {
+        Line(0, -400, 0, 0);
+        ArcTool tool = Active(new ArcTool(_kernel));
+        tool.Click(At(0, 0));
+        tool.Click(At(400, 400));
+
+        // Leaving the end of the line upwards, a quarter of a circle of radius 400 bulges from its chord by
+        // half the chord times tan 22.5°.
+        double bulge = 200 * Math.Sqrt(2) * Math.Tan(Math.PI / 8) + 3;
+        Vector3d across = new Vector3d(-1, 1, 0).Normalized();
+        ToolInput near = At(200 + across.X * bulge, 200 + across.Y * bulge);
+        tool.Hover(near);
+        Assert.Equal(InferenceKind.Tangent, _host.Preview.Inference?.Kind);
+        tool.Click(near);
+
+        CircleInfo arc = Assert.Single(Arcs());
+        Assert.Equal(400, arc.Radius, precision: 6);
+        Assert.Equal(0, arc.Centre.DistanceTo(new Point3d(400, 0, 0)), precision: 6);
+    }
 }

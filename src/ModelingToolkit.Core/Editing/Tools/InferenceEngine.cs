@@ -47,6 +47,12 @@ public enum InferenceKind
 
     /// <summary>The centre of a circle or an arc pointed at lately, or of one around a face pointed at.</summary>
     CircleCentre,
+
+    /// <summary>The bulge of an arc that makes it half a circle.</summary>
+    HalfCircle,
+
+    /// <summary>The bulge of an arc that makes it tangent to an edge at one of its ends.</summary>
+    Tangent,
 }
 
 /// <summary>A guide line in the model space: through a point, along a direction of unit length.</summary>

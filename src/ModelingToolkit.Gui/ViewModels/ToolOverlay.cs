@@ -96,6 +96,8 @@ internal static class ToolOverlay
         InferenceKind.OnGuide => "On guide",
         InferenceKind.Intersection => "Intersection",
         InferenceKind.CircleCentre => "Centre",
+        InferenceKind.HalfCircle => "Half circle",
+        InferenceKind.Tangent => "Tangent",
         _ => string.Empty,
     };
 
@@ -104,15 +106,15 @@ internal static class ToolOverlay
         InferenceKind.AxisX => Red,
         InferenceKind.AxisY => Green,
         InferenceKind.AxisZ => Blue,
-        InferenceKind.Parallel or InferenceKind.Perpendicular => Magenta,
+        InferenceKind.Parallel or InferenceKind.Perpendicular or InferenceKind.HalfCircle or InferenceKind.Tangent => Magenta,
         _ => null,
     };
 
     // Each kind of point has a shape and a colour of its own, so that it is told without its name: a dot for a point
     // (an end, where guides cross), a triangle for a middle, an X for a point along a line (an edge, a guide), a
     // target for a centre (of a circle, of a face of a box, the origin), a diamond on a face, a ring along a direction
-    // in its colour, magenta for one that keeps to an edge (parallel, perpendicular). Red, green and blue are those of
-    // the axes only where the point is along one.
+    // in its colour, magenta for a direction or a curve that keeps to an edge (parallel, perpendicular, tangent, half a
+    // circle). Red, green and blue are those of the axes only where the point is along one.
     private static (Color Color, MarkerShape Shape)? MarkerOf(InferenceKind kind) => kind switch
     {
         InferenceKind.Endpoint => (Green, MarkerShape.Dot),
@@ -125,7 +127,8 @@ internal static class ToolOverlay
         InferenceKind.OnGuide => (Gold, MarkerShape.Cross),
         InferenceKind.Intersection => (Gold, MarkerShape.Dot),
         InferenceKind.AxisX or InferenceKind.AxisY or InferenceKind.AxisZ or InferenceKind.Parallel
-            or InferenceKind.Perpendicular => (ColorOf(kind)!.Value, MarkerShape.Circle),
+            or InferenceKind.Perpendicular or InferenceKind.HalfCircle or InferenceKind.Tangent
+            => (ColorOf(kind)!.Value, MarkerShape.Circle),
         _ => null, // on the ground, nothing to point out
     };
 }
